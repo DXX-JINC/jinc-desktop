@@ -1,0 +1,13 @@
+{
+  "company": "jinc",
+  "publisher": "jinc",
+  "author": "拾壹0x7f",
+  "productName": "jinc",
+  "displayName": "jinc桌面",
+  "appId": "Personal.Jinc.Desktop",
+  "installerId": "JincDesktop",
+  "coreExecutable": "Jinc.exe",
+  "settingsExecutable": "Jinc.Settings.exe",
+  "dataDirectory": "Jinc",
+  "ipcPrefix": "Personal.Jinc"
+}
