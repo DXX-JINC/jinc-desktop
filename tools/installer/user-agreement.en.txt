@@ -1,0 +1,10 @@
+jinc Desktop 0.2.0 | Use and licensing notice
+
+Maintained by JINC (GitHub DXX-JINC). This independent derivative is not supported by the upstream developer. Use the maintainer's GitHub Issues for general feedback once the repository is public. Do not post credentials or unredacted logs.
+
+Based on Vitro Desktop, Copyright (c) 2026 拾壹0x7f (shiyi-0x7f). The derivative is distributed under GNU AGPL-3.0-only. See LICENSE, ACKNOWLEDGMENTS.md for the Atrium Desktop MIT notice, the separate Jinc Battery plugin for its source and license, and ThirdPartyNotices for dependency information. Third-party assets and marks retain their own terms. This notice conveys no upstream commercial license and does not limit rights under the applicable open source licenses.
+
+The software can change your desktop, taskbar, startup and notification settings. Back up your data before installing, upgrading or uninstalling. See privacy-policy.en.txt and the warranty terms in the licenses.
+
+
+The Microsoft Windows App SDK and Windows SDK components are subject to their respective Microsoft terms supplied with this installer. Read these terms before installation. Acceptance applies to those components and does not change the license of the open source portions of jinc. Redistributors must follow the applicable distribution conditions and pass the terms on to recipients. See Documents/ThirdPartyNotices and https://github.com/DXX-JINC/jinc-desktop/tree/v0.2.0 for the source.

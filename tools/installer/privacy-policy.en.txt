@@ -1,0 +1,11 @@
+jinc Desktop 0.2.0 | Data and privacy notice
+
+Maintainer JINC (GitHub DXX-JINC). Use GitHub for general feedback after publication. Do not post credentials, account exports, private screenshots, raw logs or crash dumps.
+
+Desktop effects may sample the screen. Features may read window information, app lists, file paths, media metadata, artwork and local Lyrics files. File searches can use local Arke, Everything or Windows Search. Jinc Battery (derived from Octans) runs locally for battery readings. Optional Windows notification registration may require elevation and temporary trust of a self-signed certificate. Notification access can be managed through Windows.
+
+The account book and vault can contain email addresses, passwords, two-factor secrets, tokens, proxy details and notes. The local SQLite database is not encrypted as a whole. Protect device access, clipboard contents and backups. Account switching, authentication and usage checks may read or modify client settings and contact selected providers with credentials.
+
+Weather can contact Open-Meteo, BigDataCloud and IP geolocation services with location details or city names. Providers can see your IP address. External clients and links have separate terms. Desktop updates default to the local Updates directory. Optional GitHub or trusted NAS checks fetch a signed manifest when settings opens if enabled. Downloads require confirmation. Servers can see your IP and request path. Network shares may use Windows authentication. Plugin checks can separately contact GitHub.
+
+Settings, layouts, snapshots, account data, logs and dumps normally reside under %LOCALAPPDATA%\Jinc. Upgrades can retain FengJin, staging and rollback copies. Custom storage uses Logs for updates with a temporary fallback. Review data retention options before uninstalling. Close the app and verify backups before manual cleanup. A private reporting channel remains pending.

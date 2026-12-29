@@ -1,0 +1,10 @@
+jinc桌面 0.2.0 · 使用与许可说明
+
+维护者 JINC（GitHub 用户 DXX-JINC）。本项目为独立衍生版本，上游作者及相关服务商不负责本版本的维护或支持。项目公开后通过维护者 GitHub 仓库的 Issues 提交一般反馈。请勿公开账号、密码或日志原件。
+
+本版本基于拾壹0x7f 的 Vitro Desktop 修改。保留 Copyright (c) 2026 拾壹0x7f (shiyi-0x7f)，按 GNU AGPL-3.0-only 提供。许可证全文见 LICENSE。Atrium Desktop 的 MIT 声明见 ACKNOWLEDGMENTS.md。Jinc Battery（基于 Octans）作为独立可选插件发布，许可及源码随插件另行提供。字体、图标、照片与第三方组件另受相应许可或商标条件约束，见 ThirdPartyNotices 及设置中心的致谢。本说明不授予上游商业许可，也不限制开源许可证赋予的权利。
+
+软件会按设置改变桌面、任务栏、自启动和通知行为。安装、升级和卸载前请备份个人数据。请阅读同目录 privacy-policy.txt。本软件按许可证所列条件提供，适用法律另有规定的除外。
+
+
+安装包所附 Microsoft Windows App SDK 和 Windows SDK 运行组件适用各自随附的 Microsoft 许可条款。安装前请阅读这些条款。选择同意表示你接受适用于这些组件的条款。再分发这些组件时，请遵守各自的分发条件并向接收者提供相应条款。此项仅涉及微软组件，不改变 jinc 开源部分的许可。安装后可在 Documents/ThirdPartyNotices 查看。对应源码见 https://github.com/DXX-JINC/jinc-desktop/tree/v0.2.0 。
