@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
     [Parameter(Mandatory)][string]$InstallSource,
     [Parameter(Mandatory)][string]$IdentitySource,
@@ -98,7 +98,7 @@ if ($InstallSource -eq "Jinc020-Layout") { $out = "$root\dist\jinc-$Version-layo
 if ($InstallSource -eq "Jinc020-Reinstall") { $out = "$root\dist\jinc-$Version-reinstall-win-x64.exe" }
 if ($InstallSource -eq "Jinc020-Lean") { $out = "$root\dist\jinc-$Version-lean-win-x64.exe" }
 if ($InstallSource -eq "Jinc020-AirTest") { $out = "$root\dist\jinc-$Version-airtest-win-x64.exe" }
-if ($Version -eq '0.2.0' -and (Test-Path -LiteralPath $out)) { throw "Preserving existing 0.2.0 artifact: $out" }
+if ($Version -eq '0.2.1' -and (Test-Path -LiteralPath $out)) { throw "Preserving existing 0.2.1 artifact: $out" }
 $payloadResources = @("/resource:$zip,update.zip")
 if ($InstallSource -in 'Jinc020-Consolidated','Jinc020-Retry','Jinc020-Focus','Jinc020-Combined','Jinc020-Online') {
     python "$PSScriptRoot\build-cab.py" $zip $work
@@ -109,7 +109,9 @@ $terms = @("/resource:$PSScriptRoot\user-agreement.txt,terms.info",
     "/resource:$root\third_party\notices\Microsoft.WindowsAppSDK.WinUI-license.txt,terms.appsdk",
     "/resource:$root\third_party\notices\Windows-SDK-NET-terms.txt,terms.sdk",
     "/resource:$root\LICENSE,terms.agpl")
-& $csc @terms /nologo /target:winexe /platform:x64 "/out:$out" "/win32icon:$root\assets\jinc.ico" "/resource:$PSScriptRoot\RepairInterrupted.ps1,RepairInterrupted.ps1" /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "/resource:$work\fresh-setup.exe,setup.exe" @payloadResources "$PSScriptRoot\UnifiedInstaller.cs" "$work\Version.cs"
+$uiSource = (Get-Content -LiteralPath "$PSScriptRoot\UnifiedInstaller.cs" -Encoding UTF8 -Raw).Replace('CERT_DIGEST',$certHash).Replace('MSIX_DIGEST',$pkgHash)
+Set-Content -LiteralPath "$work\UnifiedInstaller.cs" -Value $uiSource -Encoding utf8BOM
+& $csc @terms /nologo /target:winexe /platform:x64 "/out:$out" "/win32icon:$root\assets\jinc.ico" "/resource:$PSScriptRoot\RepairInterrupted.ps1,RepairInterrupted.ps1" /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "/resource:$work\fresh-setup.exe,setup.exe" @payloadResources "$work\UnifiedInstaller.cs" "$work\Version.cs"
 if ($LASTEXITCODE) { throw "C# compiler error $LASTEXITCODE" }
 Get-Item $out | Select-Object FullName,Length
 Get-FileHash $out

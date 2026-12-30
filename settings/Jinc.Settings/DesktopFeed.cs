@@ -58,7 +58,9 @@ internal sealed record DesktopFeed(Version Version, string Root, string Digest, 
     private static async Task CopyAsync(string root, string name, Stream output, long max, IProgress<int>? progress, CancellationToken token)
     {
         bool web = root.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
-        using var response = web ? await Client.GetAsync(root + "/" + name, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false) : null;
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
+        if (web) idle.CancelAfter(TimeSpan.FromSeconds(20));
+        using var response = web ? await Client.GetAsync(root + "/" + name, HttpCompletionOption.ResponseHeadersRead, idle.Token).ConfigureAwait(false) : null;
         response?.EnsureSuccessStatusCode();
         if (response != null && response.RequestMessage?.RequestUri?.Scheme != Uri.UriSchemeHttps)
             throw new InvalidDataException("下载地址不安全。");
@@ -67,8 +69,9 @@ internal sealed record DesktopFeed(Version Version, string Root, string Digest, 
         byte[] buffer = new byte[81920];
         int last = -1;
         int n;
-        while ((n = await input.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
+        while ((n = await input.ReadAsync(buffer, idle.Token).ConfigureAwait(false)) > 0)
         {
+            if (web) idle.CancelAfter(TimeSpan.FromSeconds(20));
             if (output.Length + n > max) throw new InvalidDataException("下载超出声明大小。");
             await output.WriteAsync(buffer.AsMemory(0, n), token).ConfigureAwait(false);
             int percent = (int)(output.Length * 100 / max);
@@ -86,6 +89,12 @@ internal sealed record DesktopFeed(Version Version, string Root, string Digest, 
         return Parse(root, output.ToArray(), key);
     }
 
+    internal static async Task<DesktopFeed> CheckMirrorsAsync(string[] mirrors, CancellationToken token)
+    {
+        var result = await MirrorSources.SelectAsync(GitHub, mirrors, CheckAsync, token).ConfigureAwait(false);
+        return result.Data;
+    }
+
     internal static bool Matches(string file, Version version)
     {
         var info = FileVersionInfo.GetVersionInfo(file);
@@ -101,6 +110,18 @@ internal sealed record DesktopFeed(Version Version, string Root, string Digest, 
         {
             throw new InvalidDataException("安装包大小、哈希或版本不匹配。");
         }
+    }
+
+    internal Task<string> DownloadFromAsync(string directory, IProgress<int> progress, string[] mirrors,
+        IProgress<string> route, CancellationToken token)
+    {
+        string[] candidates = [Root, GitHub, .. mirrors];
+        return MirrorSources.DownloadAsync(candidates, address =>
+        {
+            route.Report(MirrorSources.Label(address));
+            progress.Report(0);
+            return (this with { Root = address }).DownloadAsync(directory, progress, token);
+        }, token);
     }
 
     internal async Task<string> DownloadAsync(string directory, IProgress<int> progress, CancellationToken token)

@@ -84,7 +84,41 @@ internal static class UnifiedInstaller
     const string Title = "jinc\u684c\u9762";
     private static Version Target { get { return Assembly.GetExecutingAssembly().GetName().Version; } }
 
-    static bool compactRuntime;
+    static string programPath;
+    static bool Suitable(string root)
+    {
+        try {
+            var drive = new DriveInfo(root);
+            return drive.IsReady && drive.DriveType == DriveType.Fixed &&
+                (drive.DriveFormat == "NTFS" || drive.DriveFormat == "ReFS");
+        } catch (IOException) { return false; }
+          catch (UnauthorizedAccessException) { return false; }
+    }
+    static string DefaultBase(string local)
+    {
+        if (Suitable(@"D:\")) return @"D:\jinc桌面";
+        foreach (var drive in DriveInfo.GetDrives())
+            if (!String.Equals(drive.Name, Path.GetPathRoot(local), StringComparison.OrdinalIgnoreCase)
+                && Suitable(drive.Name)) return Path.Combine(drive.Name, "jinc桌面");
+        return Path.Combine(local, "Programs", "jinc桌面");
+    }
+    static string ProgramDirectory(string input)
+    {
+        string raw = input.Trim();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(raw, @"^[A-Za-z]:\\") ||
+            raw.IndexOfAny(new char[]{'"','*','?','<','>','|'}) >= 0 || raw.Substring(2).Contains(":"))
+            throw new IOException("请选择本地磁盘上的完整安装目录。");
+        string parent = Path.GetFullPath(raw).TrimEnd('\\');
+        if (parent.Length <= 2) parent = Path.Combine(parent + "\\", "jinc桌面");
+        if (parent.Length > 168 || !Suitable(Path.GetPathRoot(parent)) || File.Exists(parent))
+            throw new IOException("请选择可用的本地 NTFS 或 ReFS 磁盘及较短路径。");
+        string app = Path.Combine(parent, "Program");
+        if (File.Exists(app) || Directory.Exists(app))
+            throw new IOException("此处已有 Program 文件或目录，请选择新的安装位置，避免覆盖原文件。");
+        if (File.Exists(Path.Combine(parent, "package-manifest.json")) || HasProfile(parent))
+            throw new IOException("请不要将程序安装在已有程序或个人数据目录中。");
+        return app;
+    }
     static string selectedRoot = "";
     static string recoveryFrom = "", recoveryMode = "";
     static bool HasProfile(string root)
@@ -98,7 +132,81 @@ internal static class UnifiedInstaller
         info.EnvironmentVariables["JINC_SETUP_RECOVER_FROM"] = recoveryFrom;
         info.EnvironmentVariables["JINC_SETUP_RECOVER_MODE"] = recoveryMode;
     }
-    static bool ChooseStorage(InstallDetection.Install existing)
+    internal static bool InstallIdle(string root)
+    {
+        string hash;
+        using(var sha=System.Security.Cryptography.SHA256.Create())
+            hash=BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(root.TrimEnd('\\').ToUpperInvariant()))).Replace("-","").Substring(0,16);
+        using(var gate=new System.Threading.Mutex(false,@"Local\Personal.Jinc.Update.Install."+hash)){
+            bool held=false;
+            try{
+                try{held=gate.WaitOne(1200);}
+                catch(System.Threading.AbandonedMutexException){held=true;}
+                return held;
+            } finally { if(held)gate.ReleaseMutex(); }
+        }
+    }
+
+    static string notificationLog;
+    static int freshResult;
+    static void RegisterNotifications(string work)
+    {
+        string dir=Path.Combine(work,"notification");
+        string log=work.Replace(Path.GetFileName(work),"jinc-notify-"+Guid.NewGuid().ToString("N"))+".log";
+        try {
+            var start=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),
+                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+Path.Combine(dir,"NotificationIdentity.ps1")+
+                "\" -Action Enable -InstallDir \""+programPath+"\" -CertificateHash CERT_DIGEST -PackageHash MSIX_DIGEST");
+            start.WorkingDirectory=dir;
+            start.UseShellExecute=false;
+            start.CreateNoWindow=true;
+            start.RedirectStandardError=true;
+            using(var registration=Process.Start(start)){
+                var read=registration.StandardError.ReadToEndAsync();
+                registration.WaitForExit();
+                if(registration.ExitCode==0)return;
+                throw new IOException("Windows PowerShell "+registration.ExitCode+Environment.NewLine+read.Result);
+            }
+        } catch(Exception ex) {
+            notificationLog=log;
+            try { File.WriteAllText(log,ex.Message,System.Text.Encoding.UTF8); }
+            catch(Exception){notificationLog="";}
+        }
+    }
+    static void InstallFresh(string work, Action<int> report)
+    {
+        ExtractPayload(work, report);
+        report(21);
+        string setup = Path.Combine(work, "setup.exe");
+        using (var resource = Assembly.GetExecutingAssembly().GetManifestResourceStream("setup.exe"))
+        using (var file = File.Create(setup)) resource.CopyTo(file);
+        string log = work + ".log";
+        var fresh = new ProcessStartInfo(setup) { UseShellExecute = false, WorkingDirectory = work,
+            Arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LAUNCH=0 /TASKS=\"desktopicon\" /LOG=\"" + log + "\" /DIR=\"" + programPath + "\"" };
+        fresh.EnvironmentVariables["JINC_SETUP_COMPACT"] = "1";
+        fresh.EnvironmentVariables["JINC_FRESH_UI"] = "1";
+
+        SetStorageEnvironment(fresh);
+        using (var child = Process.Start(fresh))
+        {
+            int last=21;
+            while(!child.WaitForExit(160))
+            {
+                try {
+                    int n;
+                    if (Int32.TryParse(File.ReadAllText(Path.Combine(work,"fresh-progress.txt")),out n) && n>last && n<100)
+                        report(last=n);
+                } catch(IOException) {} catch(UnauthorizedAccessException) {}
+            }
+            if (child.ExitCode != 0 || !File.Exists(Path.Combine(programPath,"Jinc.exe")))
+                throw new IOException("安装未完成（代码 " + child.ExitCode + "）。请检查磁盘空间及写入权限。\n安装日志：" + log);
+        }
+        report(96);
+        RegisterNotifications(work);
+        try {File.Delete(log);} catch(IOException) {} catch(UnauthorizedAccessException) {}
+    }
+
+    static bool ChooseStorage(InstallDetection.Install existing, string work)
     {
         string old = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Jinc\Storage", "DataRoot", null) as string;
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -107,27 +215,15 @@ internal static class UnifiedInstaller
             current = Path.Combine(local, "FengJin");
         bool repair = !String.IsNullOrEmpty(old) && !HasProfile(old);
         bool keep = !repair && (existing != null || old != null || Directory.Exists(current));
-        string suggestion = Path.Combine(local, "JincData");
-        foreach (DriveInfo drive in DriveInfo.GetDrives())
-        {
-            try
-            {
-                if (drive.DriveType == DriveType.Fixed && drive.IsReady && drive.DriveFormat == "NTFS" &&
-                    !String.Equals(drive.Name, Path.GetPathRoot(local), StringComparison.OrdinalIgnoreCase))
-                {
-                    suggestion = Path.Combine(drive.Name, "JincData");
-                    if (!Directory.Exists(suggestion)) break;
-                }
-            }
-            catch (IOException) { }
-        }
+        string initialBase = DefaultBase(local);
+        string suggestion = Path.Combine(initialBase, "JincData");
         using (var form = new Form())
         using (var browse = new FolderBrowserDialog())
         {
             form.Text = "jinc桌面 · 个人数据位置";
             form.Font = System.Drawing.SystemFonts.MessageBoxFont;
             form.AutoScaleMode = AutoScaleMode.Font;
-            form.ClientSize = new System.Drawing.Size(570, 346);
+            form.ClientSize = new System.Drawing.Size(570, 318);
             form.FormBorderStyle = FormBorderStyle.FixedDialog;
             form.StartPosition = FormStartPosition.CenterScreen;
             form.MaximizeBox = form.MinimizeBox = false;
@@ -138,11 +234,10 @@ internal static class UnifiedInstaller
             var path = new TextBox { Text = suggestion, Left = 40, Top = 134, Width = 402, Enabled = !keep };
             var pick = new Button { Text = "浏览…", Left = 452, Top = 132, Width = 92, Height = 28 };
             var note = new Label { Text = "建议使用非系统盘。设置、账号、插件、缓存、日志和更新将分类存放。\n迁移时会校验副本，并保留原目录。", Left = 21, Top = 170, Width = 532, Height = 44 };
-            var compact = new CheckBox { Text = "使用 NTFS 压缩设置运行库以节省空间（仅支持本地 NTFS 磁盘）", Left = 21, Top = 219, AutoSize = true, Checked = true };
-            var ok = new Button { Text = "继续", Left = 342, Top = 298, Width = 96, Height = 32 };
-            var cancel = new Button { Text = "取消", Left = 450, Top = 298, Width = 96, Height = 32, DialogResult = DialogResult.Cancel };
-            var consent = new CheckBox { Text = "我同意随附的 Microsoft 运行库许可条款", Left = 21, Top = 255, AutoSize = true };
-            var terms = new LinkLabel { Text = "查看许可条款", Left = 439, Top = 256, AutoSize = true };
+            var ok = new Button { Text = "继续", Left = 342, Top = 267, Width = 96, Height = 32 };
+            var cancel = new Button { Text = "取消", Left = 450, Top = 267, Width = 96, Height = 32, DialogResult = DialogResult.Cancel };
+            var consent = new CheckBox { Text = "我同意随附的 Microsoft 运行库许可条款", Left = 21, Top = 221, AutoSize = true };
+            var terms = new LinkLabel { Text = "查看许可条款", Left = 439, Top = 222, AutoSize = true };
             terms.LinkClicked += delegate {
                 using (var viewer = new Form { Text = "jinc桌面 · 许可条款", StartPosition = FormStartPosition.CenterParent,
                     Size = new System.Drawing.Size(760, 560), MinimizeBox = false })
@@ -160,13 +255,45 @@ internal static class UnifiedInstaller
                             pages.TabPages.Add(page);
                         }
                     }
+                    var notice=new TabPage("通知授权说明");
+                    notice.Controls.Add(new TextBox { ReadOnly=true, Multiline=true, Dock=DockStyle.Fill, ScrollBars=ScrollBars.Vertical,
+                        Text="安装时会请求 Windows 管理员授权，为当前用户注册实时通知。注册期间临时信任本机证书，完成后移除临时信任，不加入根证书库。可在 Windows 授权提示中拒绝，其他桌面功能仍可用。\r\n\r\nCN=Jinc Desktop Notifications\r\nSHA-256：CERT_DIGEST" });
+                    pages.TabPages.Add(notice);
                     viewer.Controls.Add(pages);
                     viewer.ShowDialog(form);
                 }
             };
             ok.Enabled = false;
             consent.CheckedChanged += delegate { ok.Enabled = consent.Checked; };
-            form.Controls.AddRange(new Control[] { heading,same,original,change,path,pick,note,compact,consent,terms,ok,cancel });
+            form.Controls.AddRange(new Control[] { heading,same,original,change,path,pick,note,consent,terms,ok,cancel });
+            var launch = new CheckBox {Text="安装后启动 jinc桌面",AutoSize=true,Left=21,Top=353,Checked=true};
+            bool running=false, done=false;
+            form.FormClosing += delegate(object sender,FormClosingEventArgs e){if(running)e.Cancel=true;};
+            var location = new TextBox { Text = initialBase, Left = 21, Top = 40, Width = 420 };
+            if (existing == null)
+            {
+                form.Text = "安装 jinc桌面  " + Target.ToString(3);
+                form.ClientSize = new System.Drawing.Size(570, 414);
+                foreach (Control control in form.Controls) control.Top += 84;
+                ok.Text = "安装";
+                ok.Top=cancel.Top=346;
+                form.Controls.Add(launch);
+                var choose = new Button { Text = "浏览…", Left = 452, Top = 38, Width = 92, Height = 28 };
+                var label = new Label { Text = "安装根目录（程序存放在 Program，数据默认存放在 JincData）", Left = 20, Top = 12, AutoSize = true };
+                heading.Text = "个人数据位置（可单独指定）";
+                change.Text = "使用下列数据位置";
+                form.Controls.AddRange(new Control[] { label, location, choose });
+                choose.Click += delegate {
+                    browse.Description = "请选择安装根目录";
+                    if (browse.ShowDialog(form) == DialogResult.OK) location.Text = browse.SelectedPath;
+                };
+                location.TextChanged += delegate {
+                    string value = location.Text.Trim().TrimEnd('\\');
+                    if (value.Length == 2 && value[1] == ':') value += @"\jinc桌面";
+                    path.Text = value + @"\JincData";
+                };
+            }
+            else heading.Text = "程序原位升级，个人数据可沿用原位置或另行迁移。";
             if (repair)
             {
                 heading.Text = "原数据位置不可用，请检查盘符和目录权限。";
@@ -186,8 +313,17 @@ internal static class UnifiedInstaller
                 }
             };
             ok.Click += delegate {
+                if(running)return;
+                if(done){
+                    if(launch.Checked && freshResult==0){
+                        try {Process.Start(new ProcessStartInfo(Path.Combine(programPath,"Jinc.exe")){WorkingDirectory=programPath,UseShellExecute=true});}
+                        catch(Exception ex){MessageBox.Show(form,ex.Message,Title);}
+                    }
+                    form.DialogResult=DialogResult.OK;
+                    return;
+                }
                 try {
-                    compactRuntime = compact.Checked;
+                    if (existing == null) programPath = ProgramDirectory(location.Text);
                     selectedRoot = old ?? "";
                     recoveryFrom = recoveryMode = "";
                     if (change.Checked) {
@@ -219,7 +355,47 @@ internal static class UnifiedInstaller
                         path.Text=full;
                         selectedRoot = full;
                     }
-                    form.DialogResult = DialogResult.OK;
+                    if(existing!=null){form.DialogResult=DialogResult.OK;return;}
+                    string app=programPath+"\\", data=selectedRoot.TrimEnd('\\')+"\\";
+                    if(selectedRoot.Length>0 && (app.StartsWith(data,StringComparison.OrdinalIgnoreCase)||data.StartsWith(app,StringComparison.OrdinalIgnoreCase)))
+                        throw new IOException("请将程序与个人数据放在两个独立目录。");
+                    running=true;
+                    foreach(Control c in form.Controls)c.Enabled=false;
+                    cancel.Visible=false;
+                    launch.Visible=false;
+                    ok.Visible=false;
+                    var bar=new ProgressBar{Left=21,Top=346,Width=524,Height=12};
+                    var status=new Label{Left=21,Top=365,Width=522,Height=36,Text="正在准备安装…"};
+                    form.Controls.AddRange(new Control[]{bar,status});
+                    var worker=new System.ComponentModel.BackgroundWorker{WorkerReportsProgress=true};
+                    worker.DoWork+=delegate {InstallFresh(work,worker.ReportProgress);};
+                    worker.ProgressChanged+=delegate(object sender,System.ComponentModel.ProgressChangedEventArgs e){
+                        int n=Math.Min(99,e.ProgressPercentage);
+                        bar.Value=Math.Max(bar.Value,n);
+                        status.Text=(n<21?"正在解压并校验文件":n<77?"正在安装程序":n<86?"正在整理运行库":n<94?"正在准备个人数据":n<96?"正在完成安装":"正在配置通知，请确认 Windows 授权") + "   "+n+"%";
+                    };
+                    worker.RunWorkerCompleted+=delegate(object sender,System.ComponentModel.RunWorkerCompletedEventArgs e){
+                        running=false;done=true;
+                        freshResult=e.Error==null?0:1;
+                        bar.Visible=false;
+                        ok.Visible=true;ok.Enabled=true;ok.Left=450;
+                        ok.Text=freshResult==0?"完成":"关闭";
+                        status.SetBounds(21,340,420,66);
+                        if(e.Error!=null)status.Text=e.Error.Message;
+                        else{
+                            status.Text=notificationLog==null?"安装完成  100%":"安装完成，通知配置失败。";
+                            if(!String.IsNullOrEmpty(notificationLog)){
+                                var details=new LinkLabel{Text="查看通知日志",AutoSize=true,Left=245,Top=340};
+                                details.LinkClicked+=delegate{try{Process.Start("notepad.exe","\""+notificationLog+"\"");}catch(Exception ex){MessageBox.Show(form,ex.Message);}};
+                                form.Controls.Add(details);details.BringToFront();
+                            }
+                            launch.Top=374;launch.Enabled=true;launch.Visible=true;launch.BringToFront();
+                        }
+                        form.AcceptButton=ok;
+                        ok.Focus();
+                        worker.Dispose();
+                    };
+                    worker.RunWorkerAsync();
                 }
                 catch (Exception e) { MessageBox.Show(form,e.Message,Title); }
             };
@@ -285,9 +461,15 @@ internal static class UnifiedInstaller
             bool downgrade = existing != null && existing.Version > Target;
             if (existing != null)
             {
+                while (!InstallIdle(existing.Root))
+                {
+                    if(MessageBox.Show("安装目录仍被另一个更新或卸载进程占用。\n"+existing.Root+
+                        "\n\n请先结束之前的安装或卸载窗口，再点“重试”。如果一直没有响应，请保存工作，重启电脑后直接运行本包修复，无需先卸载。",
+                        Title,MessageBoxButtons.RetryCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Retry)return 0;
+                }
                 string prompt = "已安装 jinc桌面 " + existing.Version.ToString(3) + "\n" + existing.Root + "\n\n" +
                     (downgrade ? "确认回装到较早版本 " + version + "？\n较新版本的设置或插件可能不兼容，请先备份个人数据。" :
-                     existing.Version == Target ? "确认重新安装当前版本？" : "确认升级到 " + version + "？") +
+                     existing.Version == Target ? "确认原位修复当前版本及卸载组件？无需先卸载。" : "确认升级到 " + version + "？") +
                     "\n\n保留个人设置和桌面布局。安装失败时尝试恢复原程序。";
                 if (MessageBox.Show(prompt, Title, MessageBoxButtons.YesNo,
                     downgrade ? MessageBoxIcon.Warning : MessageBoxIcon.Question,
@@ -295,29 +477,12 @@ internal static class UnifiedInstaller
             }
 
             Application.EnableVisualStyles();
-            if (!ChooseStorage(existing)) return 0;
             work = Path.Combine(Path.GetTempPath(), "jinc-unified-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
             created = true;
-            if (existing == null)
-            {
-                ExtractPayload(work, delegate(int percent) { });
-                string setup = Path.Combine(work, "setup.exe");
-                using (var resource = Assembly.GetExecutingAssembly().GetManifestResourceStream("setup.exe"))
-                using (var file = File.Create(setup)) resource.CopyTo(file);
-                var fresh = new ProcessStartInfo(setup) { UseShellExecute = false, WorkingDirectory = work };
-                fresh.EnvironmentVariables["JINC_SETUP_COMPACT"] = compactRuntime ? "1" : "0";
-                SetStorageEnvironment(fresh);
-                using (var child = Process.Start(fresh))
-                {
-                    child.WaitForExit();
-                    return child.ExitCode;
-                }
-            }
-
-            bool notifications = existing.Version < new Version("0.1.12.0") && MessageBox.Show(
-                "\u901a\u77e5\u8eab\u4efd\u5df2\u66f4\u540d\uff0c\u662f\u5426\u91cd\u65b0\u6ce8\u518c Windows \u5b9e\u65f6\u901a\u77e5\uff1f\n\n\u9700\u8981\u7ba1\u7406\u5458\u6388\u6743\uff0c\u4e34\u65f6\u4fe1\u4efb\u81ea\u7b7e\u540d\u8bc1\u4e66\u5e76\u5728\u5b8c\u6210\u540e\u79fb\u9664\u3002\u4e0d\u542f\u7528\u4ecd\u53ef\u4f7f\u7528\u5176\u4ed6\u529f\u80fd\u3002",
-                Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+            if (!ChooseStorage(existing, work)) return 0;
+            if (existing == null) return freshResult;
+            bool notifications=true;
             using (var dialog = new UpgradeProgress(version, existing.Version >= Target, Path.Combine(work, "notification-warning.txt")))
                 dialog.Run(delegate(Action<int> report) { Upgrade(work, existing.Root, notifications, report, downgrade ? existing.Version : null); });
             return 0;
@@ -443,7 +608,7 @@ internal static class UnifiedInstaller
         if (approvedVersion != null) start.Arguments += " -ConfirmedFrom " + approvedVersion.ToString(3);
         start.UseShellExecute = false; start.CreateNoWindow = true; start.WorkingDirectory = work;
         start.RedirectStandardOutput = true;
-        start.EnvironmentVariables["JINC_SETUP_COMPACT"] = compactRuntime ? "1" : "0";
+        start.EnvironmentVariables["JINC_SETUP_COMPACT"] = "1";
         SetStorageEnvironment(start);
         start.EnvironmentVariables["JINC_INSTALL_PROGRESS"] = "1";
         using (var child = Process.Start(start))

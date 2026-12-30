@@ -29,6 +29,7 @@ public sealed partial class AboutPage : UserControl
     }
 
     internal ComboBox SourceChoice => FeedChoice;
+    internal TextBox Mirrors => FeedMirrors;
     internal TextBox SourcePath => FeedPath;
     internal TextBlock SourceHint => FeedHint;
     internal Button SaveSource => SaveFeed;

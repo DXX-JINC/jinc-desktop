@@ -8,8 +8,8 @@ LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
 IDI_VITRO ICON "../../assets/jinc.ico"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,2,0,0
- PRODUCTVERSION 0,2,0,0
+ FILEVERSION 0,2,1,0
+ PRODUCTVERSION 0,2,1,0
  FILEOS VOS_NT_WINDOWS32
  FILETYPE VFT_APP
 BEGIN
@@ -19,12 +19,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", VITRO_COMPANY
             VALUE "FileDescription", VITRO_DISPLAYNAME
-            VALUE "FileVersion", "0.2.0"
+            VALUE "FileVersion", "0.2.1"
             VALUE "InternalName", VITRO_PRODUCTNAME
             VALUE "LegalCopyright", "Copyright (c) 2026 拾壹0x7f (GNU AGPL-3.0 / Commercial License)"
             VALUE "OriginalFilename", VITRO_COREEXECUTABLE
             VALUE "ProductName", VITRO_DISPLAYNAME
-            VALUE "ProductVersion", "0.2.0"
+            VALUE "ProductVersion", "0.2.1"
         END
     END
     BLOCK "VarFileInfo"

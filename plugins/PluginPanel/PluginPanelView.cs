@@ -39,6 +39,31 @@ public sealed class PluginPanelView
         var info = new TextBlock { TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap };
         string autoFile = Path.Combine(root, "market-auto.enabled");
         var auto = new CheckBox { Content = "打开设置时自动检查并更新已启用的插件和面板", IsChecked = File.Exists(autoFile) };
+        string mirrorFile = Path.Combine(root, "market-mirrors.txt");
+        string[] mirrors = [];
+        try { mirrors = MirrorSources.Load(mirrorFile); }
+        catch (Exception) { info.Text = "无法读取备用地址，暂时只使用 GitHub。"; }
+        var mirrorBox = new TextBox
+        {
+            Header = "备用 HTTPS 目录（可选，每行一个，最多两个）",
+            AcceptsReturn = true,
+            Text = string.Join(Environment.NewLine, mirrors),
+            MaxLength = 2052,
+            PlaceholderText = "留空仅使用 GitHub，勿填写密码或令牌"
+        };
+        var saveMirrors = new Button { Content = "保存并检查线路" };
+        var options = new StackPanel { Spacing = 8 };
+        options.Children.Add(new TextBlock
+        {
+            Text = "优先使用 GitHub，响应慢或连接失败时自动尝试备用源。仅填写可信的镜像目录。清空并保存可关闭备用源。",
+            TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
+        });
+        options.Children.Add(mirrorBox);
+        options.Children.Add(saveMirrors);
+        var routes = new Expander { Header = "插件下载线路", Content = options, HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Stretch };
+        var route = new TextBlock { TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap };
+        bool offline = false;
+        string preferred = MarketItem.Primary;
         var feed = new List<MarketItem>();
         var running = new Version(0, 2, 4);
         var currentPanel = new Version(running.Major, running.Minor, running.Build);
@@ -75,7 +100,7 @@ public sealed class PluginPanelView
                     bool installed = new OptionalPackage(root, item.Spec).Installed;
                     if (installed != (section.SelectedIndex == 2)) continue;
                     string verb = installed ? "在线更新" : "在线安装";
-                    var button = new Button { Content = $"{verb}  ·  {item.Spec.Title}  {item.Version}" };
+                    var button = new Button { IsEnabled = !offline, Content = $"{(offline ? "缓存" : verb)}  ·  {item.Spec.Title}  {item.Version}" };
                     button.Click += async (_, _) => await RunMarket(item, false);
                     market.Children.Add(button);
                 }
@@ -84,23 +109,29 @@ public sealed class PluginPanelView
         }
         async Task RunMarket(MarketItem? selected, bool automatic)
         {
-            if (pending != null) return;
+            if (pending != null || (selected != null && offline)) return;
             using var operation = new CancellationTokenSource();
             pending = operation;
-            section.IsEnabled = checkMarket.IsEnabled = marketHost.IsEnabled = install.IsEnabled = auto.IsEnabled = listHost.IsEnabled = false;
+            routes.IsEnabled = section.IsEnabled = checkMarket.IsEnabled = marketHost.IsEnabled = install.IsEnabled = auto.IsEnabled = listHost.IsEnabled = false;
             cancel.IsEnabled = true;
             progress.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
             progress.IsIndeterminate = true;
             int count = 0;
             bool restart = false;
+            string used = "";
             try
             {
                 if (selected == null)
                 {
                     info.Text = "正在获取插件市场目录…";
-                    feed = await MarketItem.Fetch(operation.Token);
+                    var snapshot = await MarketItem.RefreshAsync(root, mirrors, operation.Token);
+                    feed = snapshot.Items;
+                    preferred = snapshot.Source;
+                    offline = snapshot.Offline;
+                    route.Text = snapshot.Description;
                     operation.Token.ThrowIfCancellationRequested();
                     Refresh();
+                    if (offline) { info.Text = "连接失败，已暂停在线更新。"; return; }
                     info.Text = $"已刷新目录，共 {feed.Count - 1} 个普通插件。";
                     if (!automatic) return;
                 }
@@ -111,26 +142,48 @@ public sealed class PluginPanelView
                     info.Text = $"正在下载 {item.Spec.Title} {item.Version}…";
                     progress.IsIndeterminate = false;
                     progress.Value = 0;
-                    var reporter = new Progress<double>(v => { if (pending == operation) progress.Value = v; });
-                    await item.Apply(root, reporter, operation.Token);
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    var reporter = new Progress<double>(v =>
+                    {
+                        if (pending != operation) return;
+                        if (v == 0) clock.Restart();
+                        progress.Value = v;
+                        info.Text = item.Spec.Title + " · " + MirrorSources.Transfer((int)v, item.Size, clock.Elapsed);
+                    });
+                    used = await item.ApplyFromAsync(root, preferred, mirrors, reporter, operation.Token);
                     count++;
                     restart |= item.Spec == OptionalPackage.Panel;
                 }
-                info.Text = count == 0 ? "没有需要更新的已启用项目。" : $"已完成 {count} 项安装或更新。";
+                info.Text = count == 0 ? "没有需要更新的已启用项目。" : $"已完成 {count} 项安装或更新。下载线路 {used}";
             }
             catch (OperationCanceledException) { info.Text = operation.IsCancellationRequested ? "已取消后续下载。" : "网络超时，请重试。"; }
-            catch (HttpRequestException) { info.Text = "暂时无法连接 GitHub。仍可使用本地安装。"; }
+            catch (HttpRequestException) { info.Text = "下载线路暂时不可用，仍可使用本地安装。"; }
             catch (Exception ex) { info.Text = "未完成全部操作。" + ex.Message; }
             finally
             {
                 pending = null;
-                section.IsEnabled = checkMarket.IsEnabled = marketHost.IsEnabled = install.IsEnabled = auto.IsEnabled = listHost.IsEnabled = true;
+                routes.IsEnabled = section.IsEnabled = checkMarket.IsEnabled = marketHost.IsEnabled = install.IsEnabled = auto.IsEnabled = listHost.IsEnabled = true;
                 cancel.IsEnabled = false;
                 progress.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
                 if (count > 0) Refresh();
                 if (restart) info.Text += " 关闭并重新打开设置以加载新面板。";
             }
         }
+        saveMirrors.Click += async (_, _) =>
+        {
+            try
+            {
+                string[] next = MirrorSources.Parse(mirrorBox.Text);
+                MirrorSources.Save(mirrorFile, next);
+                mirrors = next;
+                preferred = MarketItem.Primary;
+                feed.Clear();
+                route.Text = "";
+                Refresh();
+                await RunMarket(null, false);
+            }
+            catch (Exception ex) { info.Text = ex.Message; }
+        };
         checkMarket.Click += async (_, _) =>
         {
             if (section.SelectedIndex is not (1 or 2)) section.SelectedIndex = 2;
@@ -323,6 +376,8 @@ public sealed class PluginPanelView
         panel.Children.Add(section);
         panel.Children.Add(toolbar);
         panel.Children.Add(auto);
+        panel.Children.Add(routes);
+        panel.Children.Add(route);
         panel.Children.Add(progress);
         panel.Children.Add(info);
         panel.Children.Add(marketHost);

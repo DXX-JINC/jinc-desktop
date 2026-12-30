@@ -52,7 +52,7 @@ internal sealed record MarketItem(PluginSpec Spec, Version Version, Uri Url, int
     private static async Task<byte[]> Download(Uri url, int limit, IProgress<double>? progress, CancellationToken token)
     {
         using var timer = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timer.CancelAfter(TimeSpan.FromSeconds(60));
+        timer.CancelAfter(TimeSpan.FromSeconds(25));
         for (int redirects = 0; redirects <= 3; redirects++)
         {
             using var response = await Client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timer.Token);
@@ -67,8 +67,8 @@ internal sealed record MarketItem(PluginSpec Spec, Version Version, Uri Url, int
                 url = next;
                 continue;
             }
-            if ((int)response.StatusCode is 403 or 429) throw new IOException("GitHub 暂时限制访问，请稍后重试。");
-            if (!response.IsSuccessStatusCode) throw new IOException($"GitHub 返回 {(int)response.StatusCode}，请稍后重试。");
+            if ((int)response.StatusCode is 403 or 429) throw new IOException("当前线路暂时限制访问，请稍后重试。");
+            if (!response.IsSuccessStatusCode) throw new IOException($"当前线路返回 {(int)response.StatusCode}，请稍后重试。");
             if (response.Content.Headers.ContentLength > limit) throw new InvalidDataException("下载文件过大。");
             using var stream = await response.Content.ReadAsStreamAsync(timer.Token);
             using var output = new MemoryStream();
@@ -85,14 +85,60 @@ internal sealed record MarketItem(PluginSpec Spec, Version Version, Uri Url, int
         throw new IOException("下载重定向次数过多。");
     }
 
-    internal static async Task<List<MarketItem>> Fetch(CancellationToken token) =>
-        Parse(await Download(new Uri(Catalog), 262144, null, token));
+    internal const string Primary = "https://raw.githubusercontent.com/DXX-JINC/jinc-plugins/main";
+    internal sealed record Snapshot(List<MarketItem> Items, string Source, string Description, bool Offline);
 
-    internal async Task Apply(string root, IProgress<double> progress, CancellationToken token)
+    internal static async Task<Snapshot> RefreshAsync(string root, string[] mirrors, CancellationToken token,
+        Func<Uri, int, IProgress<double>?, CancellationToken, Task<byte[]>>? transport = null)
     {
-        byte[] bytes = await Download(Url, Size, progress, token);
+        string cache = Path.Combine(root, "Cache", "catalog-v1.json");
+        async Task<byte[]> Read(string address, CancellationToken ct)
+        {
+            byte[] bytes = await (transport ?? Download)(new Uri(address + "/catalog.json"), 262144, null, ct).ConfigureAwait(false);
+            if (bytes.Length > 262144) throw new InvalidDataException("目录过大。");
+            _ = Parse(bytes);
+            return bytes;
+        }
+        try
+        {
+            var (data, selected, latency) = await MirrorSources.SelectAsync(Primary, mirrors, Read, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            string description = $"{MirrorSources.Label(selected)} · {latency} ms";
+            try { MirrorSources.Write(cache, data); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                description += " · 无法保存缓存";
+            }
+            return new Snapshot(Parse(data), selected, description, false);
+        }
+        catch (Exception ex) when (!token.IsCancellationRequested && ex is HttpRequestException or IOException
+            or OperationCanceledException or InvalidDataException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            if (!File.Exists(cache) || new FileInfo(cache).Length > 262144)
+                throw new IOException("未取得有效的市场目录，仍可使用本地安装。", ex);
+            token.ThrowIfCancellationRequested();
+            return new Snapshot(Parse(File.ReadAllBytes(cache)), Primary,
+                $"离线目录 · {File.GetLastWriteTime(cache):yyyy-MM-dd HH:mm} · 仅供浏览，联网刷新后再安装。", true);
+        }
+    }
+
+    internal async Task<string> ApplyFromAsync(string root, string preferred, string[] mirrors,
+        IProgress<double> progress, CancellationToken token,
+        Func<Uri, int, IProgress<double>?, CancellationToken, Task<byte[]>>? transport = null)
+    {
+        string[] sources = [preferred, Primary, .. mirrors];
+        var (content, source) = await MirrorSources.DownloadAsync(sources, async address =>
+        {
+            var url = address == Primary ? Url : new Uri(address + "/" + Url.Segments[^1]);
+            progress.Report(0);
+            byte[] bytes = await (transport ?? Download)(url, Size, progress, token).ConfigureAwait(false);
+            if (bytes.Length != Size || Convert.ToHexString(SHA256.HashData(bytes)) != Hash)
+                throw new InvalidDataException("下载不完整或文件校验失败。");
+            return (Bytes: bytes, Source: url.Host);
+        }, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        Install(root, bytes);
+        Install(root, content);
+        return source;
     }
 
     internal void Install(string root, byte[] bytes)

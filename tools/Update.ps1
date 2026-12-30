@@ -580,19 +580,19 @@ try {
     $cacheHash = Get-StringSha256Prefix ($cache.ToUpperInvariant())
     $cacheResultMutex = New-Object System.Threading.Mutex($false, "Local\Personal.Jinc.Update.Result.$cacheHash")
     try {
-        $cacheResultMutexAcquired = $cacheResultMutex.WaitOne(0)
+        $cacheResultMutexAcquired = $cacheResultMutex.WaitOne(10000)
     } catch [System.Threading.AbandonedMutexException] {
         $cacheResultMutexAcquired = $true
     }
-    if (!$cacheResultMutexAcquired) { throw '当前安装目录正在执行另一项更新或卸载，请等待其完成后重试。' }
+    if (!$cacheResultMutexAcquired) { throw '另一个安装包正在使用更新临时目录。请等待完成后仅运行一个安装包。' }
     $installHash = Get-StringSha256Prefix ($install.ToUpperInvariant())
     $installMutex = New-Object System.Threading.Mutex($false, "Local\Personal.Jinc.Update.Install.$installHash")
     try {
-        $installMutexAcquired = $installMutex.WaitOne(0)
+        $installMutexAcquired = $installMutex.WaitOne(10000)
     } catch [System.Threading.AbandonedMutexException] {
         $installMutexAcquired = $true
     }
-    if (!$installMutexAcquired) { throw '当前安装目录正在执行另一项更新或卸载，请等待其完成后重试。' }
+    if (!$installMutexAcquired) { throw '安装目录仍在使用中。请关闭之前的卸载和安装窗口。如果已卡住，请重启电脑后直接运行本安装包，选择原位修复。' }
     if (Test-Path -LiteralPath $transition) {throw '上次更新未完成，请运行完整安装包恢复。'}
     foreach ($root in @($install, $package)) {
         if (!(Test-Path -LiteralPath (Resolve-CoreExecutable $root)) -or
@@ -704,7 +704,7 @@ try {
     }
     $coreExe = Resolve-CoreExecutable $install
     $coreRunning = @(Get-InstallProcesses | Where-Object { $_.Path -and [string]::Equals($_.Path, $coreExe, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { $_.Process.Id; $_.Process.Dispose() })
-    if (($StartCore -eq '1' -and !$recovering) -or $coreRunning.Count -gt 0) {
+    if ($coreRunning.Count -gt 0) {
         $quit = Start-Process -FilePath $coreExe -ArgumentList '--exit' -WorkingDirectory $workingDirectory -WindowStyle Hidden -PassThru
         try {
             if (!$quit.WaitForExit(15000) -or $quit.ExitCode -ne 0) { throw 'jinc桌面 尚未正常退出，更新未安装。' }

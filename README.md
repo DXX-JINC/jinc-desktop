@@ -1,4 +1,4 @@
-# jinc 桌面 0.2.0
+# jinc 桌面 0.2.1
 
 Windows x64 桌面工具，包含 Dock、菜单栏、控制中心、台前调度、文件堆栈和桌面小组件。由 [JINC](https://github.com/DXX-JINC) 维护。此项目基于拾壹0x7f 的 [Vitro Desktop](https://github.com/shiyi-0x7f/vitro-desktop/commit/323300a5cb17310794d2c67fb9a09a7b8f1f19ce) 独立开发。
 
@@ -8,15 +8,25 @@ Windows x64 桌面工具，包含 Dock、菜单栏、控制中心、台前调度
 
 ## 安装与更新
 
-在 [Releases](https://github.com/DXX-JINC/jinc-desktop/releases) 中查找正式版的 `jinc-0.2.0-win-x64.exe`。若尚无正式版，可参考[构建说明](BUILD.md)。安装包支持新装和覆盖升级。升级前备份个人数据，确认原数据盘可以访问，手动回装旧版本时注意配置兼容性。
+安装程序会尝试配置实时通知。Windows 提示授权时，仅在信任安装包来源的情况下允许。注册通知身份包时临时信任本机证书，完成后移除临时信任。通知访问由 Windows 单独控制。
 
-打开 **设置 → 关于 → 桌面更新源**。选择来源后点击“保存更新源”。默认仅检查本地目录。
+在 [Releases](https://github.com/DXX-JINC/jinc-desktop/releases) 中查找正式版的 `jinc-0.2.1-win-x64.exe`。若尚无正式版，可参考[构建说明](BUILD.md)。安装包支持新装和覆盖升级。升级前备份个人数据，确认原数据盘可以访问，手动回装旧版本时注意配置兼容性。
+
+全新安装优先使用 `D:\jinc桌面`。选择其他安装根目录时，程序位于其下的 Program，个人数据默认位于同级的 JincData，也可以单独选择数据位置。D 盘不符合要求时，会尝试其他非系统固定盘，再回退到本地应用数据目录下的 Programs。请使用可写的 NTFS 或 ReFS 目录。已有安装沿用原程序位置，保留原数据位置时无需手动复制。请勿删除包含个人数据的整个安装根目录。
+
+打开 **设置 → 关于 → 桌面更新源**。选择来源后点击“保存更新源”。首次使用默认选择 GitHub，已保存的来源优先。
 
 - **本地**　将可信的 `jinc-版本-win-x64.exe` 放进数据目录下的 Updates。本地模式只检查名称和产品版本，不验证网络清单签名。
 - **GitHub**　检查最新正式版附带的签名清单。下载和安装前会询问。
 - **NAS**　填写受信任的 HTTPS 目录或 Windows 共享目录。目录内放置同一版本的安装包与 `jinc-update.json`。不要在地址中填写凭据。
 
 打开自动检查后，启动设置时会检查已保存的来源。只有更高版本会提示更新。同版本修复请直接运行安装包。
+
+## 可选备用线路
+
+桌面选择 GitHub 后可保存两个 HTTPS 备用目录。将正式版的 jinc-update.json 和对应安装程序按原文件名放在同一个目录。仅使用可信站点。主源较慢时并行检查小清单，安装程序逐条线路下载。线路会看到 IP 和请求文件名。桌面更新签名和哈希校验保持启用。NAS 和本地模式不访问这些备用地址。
+
+插件的线路在插件页面独立配置，镜像应包含 catalog.json 和原名插件包。缓存仅供断网时浏览。没有配置备用地址时只用原来的线路。
 
 ## 随附组件
 
@@ -37,3 +47,9 @@ Windows x64 桌面工具，包含 Dock、菜单栏、控制中心、台前调度
 感谢拾壹0x7f 及 [Vitro Desktop](https://github.com/shiyi-0x7f/vitro-desktop) 的贡献者，感谢 wynter-yaxley 及 [Atrium Desktop](https://github.com/wynter-yaxley/atrium-desktop) 团队。感谢 s0ng1v 及 [Octans](https://github.com/s0ng1v/Octans) 的贡献者为电量插件提供基础，也感谢 Ding-Kyoma 及 [AirFlash](https://github.com/Ding-Kyoma/AirFlash) 团队为投送实验提供参考。感谢所有上游作者、依赖维护者和测试用户。
 
 保留 Copyright (c) 2026 拾壹0x7f (shiyi-0x7f)。本衍生项目按 [GNU AGPL-3.0-only](LICENSE) 提供。详见[上游致谢](ACKNOWLEDGMENTS.md)、[第三方声明](third_party/notices)和[修改记录](CHANGELOG.md)。第三方素材和商标受各自条款约束。
+
+## 卸载与个人数据
+
+在 Windows「已安装的应用」中卸载 jinc桌面。默认保留数据。选择删除时请检查窗口中的实际路径和文件列表，再确认永久删除。目录中与 jinc 文件同名的个人文件也可能被列出，如有疑问请选择保留并先备份。静默卸载保留数据。旧卸载器无法识别交互状态时也会保留数据。
+
+清理只针对当前数据位置，按已知相对路径筛选，检查目录标记、链接和文件变化。未识别文件、旧位置的副本、用户桌面上的实际文件及外部目录均不作为清理目标。清理遇到异常可能留下部分文件，勿直接删除整个上级目录。

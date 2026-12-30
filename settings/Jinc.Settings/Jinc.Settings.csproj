@@ -24,7 +24,7 @@
     <DefineConstants Condition="'$(VitroDevelopment)' == 'true'">$(DefineConstants);VITRO_DEVELOPMENT</DefineConstants>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\assets\jinc.ico</ApplicationIcon>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
     <AssemblyTitle>jinc桌面设置</AssemblyTitle>
@@ -65,6 +65,7 @@
   <ItemGroup>
     <Compile Include="../../plugins/PluginPanel/PluginPanelView.cs" />
     <Compile Include="../../plugins/PluginPanel/MarketItem.cs" />
+    <Compile Include="../../plugins/PluginPanel/MirrorSources.cs" />
     <Compile Include="../../plugins/PluginPanel/UpstreamRelease.cs" />
   </ItemGroup>
 </Project>

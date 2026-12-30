@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../settings/Jinc.Settings/DesktopFeed.cs" />
+    <Compile Include="../../plugins/PluginPanel/MirrorSources.cs" />
     <Compile Include="../../settings/Jinc.Settings/ReleaseKey.cs" />
   </ItemGroup>
 </Project>

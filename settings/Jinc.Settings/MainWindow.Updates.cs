@@ -18,7 +18,12 @@ public sealed partial class MainWindow
         Closed += (_, _) => _feedCancellation?.Cancel();
         try
         {
-            if (File.Exists(FeedPreference))
+            if (!File.Exists(FeedPreference))
+            {
+                _savedFeed = DesktopFeed.GitHub;
+                MainAbout.SourceChoice.SelectedIndex = 1;
+            }
+            else
             {
                 string root = File.ReadAllText(FeedPreference);
                 if (root.Length > 0)
@@ -30,6 +35,12 @@ public sealed partial class MainWindow
             }
         }
         catch (Exception) { MainAbout.UpdateStatusText.Text = "无法读取更新源，使用本地目录。"; }
+        try
+        {
+            _savedMirrors = MirrorSources.Load(MirrorPreference);
+            MainAbout.Mirrors.Text = string.Join(Environment.NewLine, _savedMirrors);
+        }
+        catch (Exception) { _savedMirrors = []; }
         DisplaySource();
         MainAbout.ViewUpdateClicked += OnOpenUpdate;
         MainAbout.CheckForUpdatesClicked += OnOpenUpdate;
@@ -66,16 +77,19 @@ public sealed partial class MainWindow
         return best;
     }
     private CancellationTokenSource? _feedCancellation;
+    private string[] _savedMirrors = [];
+    private static string MirrorPreference => Path.Combine(CoreClient.DataDirectory, "desktop-mirrors.txt");
     private string _savedFeed = "";
     private static string FeedPreference => Path.Combine(CoreClient.DataDirectory, "desktop-update-source.txt");
 
     private void DisplaySource()
     {
         int index = MainAbout.SourceChoice.SelectedIndex;
+        MainAbout.Mirrors.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
         MainAbout.SourcePath.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
         MainAbout.SourceHint.Text = index switch
         {
-            1 => "使用 GitHub 正式发布版，仅验证并安装 jinc 签名清单指定的文件。",
+            1 => $"主源 {DesktopFeed.GitHub}\n响应慢或连接失败时尝试已配置的备用源。所有线路均验证签名和安装包。",
             2 => "只使用可信的 NAS。请勿在地址中填写密码或令牌。",
             _ => "本地更新目录见下方检查结果。请只放入可信的安装包。"
         };
@@ -96,6 +110,12 @@ public sealed partial class MainWindow
         try
         {
             string source = SelectedSource();
+            if (source == DesktopFeed.GitHub)
+            {
+                string[] next = MirrorSources.Parse(MainAbout.Mirrors.Text);
+                MirrorSources.Save(MirrorPreference, next);
+                _savedMirrors = next;
+            }
             string path = FeedPreference;
             string temp = path + "." + Guid.NewGuid().ToString("N");
             try
@@ -116,7 +136,7 @@ public sealed partial class MainWindow
         _checkingLocal = true;
         using var cts = new CancellationTokenSource();
         _feedCancellation = cts;
-        MainAbout.SourceChoice.IsEnabled = MainAbout.SourcePath.IsEnabled = MainAbout.SaveSource.IsEnabled = MainAbout.ViewButton.IsEnabled = MainAbout.CheckButton.IsEnabled = false;
+        MainAbout.Mirrors.IsEnabled = MainAbout.SourceChoice.IsEnabled = MainAbout.SourcePath.IsEnabled = MainAbout.SaveSource.IsEnabled = MainAbout.ViewButton.IsEnabled = MainAbout.CheckButton.IsEnabled = false;
         MainAbout.CancelUpdate.Visibility = MainAbout.UpdateProgressRing.Visibility = Visibility.Visible;
         MainAbout.UpdateProgressRing.IsActive = true;
         MainAbout.UpdateStatusText.Text = "正在检查更新…";
@@ -127,7 +147,13 @@ public sealed partial class MainWindow
             string source = local ? "本地" : root == DesktopFeed.GitHub ? "GitHub" : "NAS";
             using var check = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
             check.CancelAfter(TimeSpan.FromSeconds(15));
-            var feed = local ? null : await Task.Run(() => DesktopFeed.CheckAsync(root, check.Token), check.Token).WaitAsync(check.Token);
+            bool github = root == DesktopFeed.GitHub;
+            string[] mirrors = !github ? [] : showUpdate ? MirrorSources.Parse(MainAbout.Mirrors.Text) : _savedMirrors;
+            var elapsed = Stopwatch.StartNew();
+            var feed = local ? null : await Task.Run(() => github
+                ? DesktopFeed.CheckMirrorsAsync(mirrors, check.Token)
+                : DesktopFeed.CheckAsync(root, check.Token), check.Token).WaitAsync(check.Token);
+            if (github && feed != null) source = $"{MirrorSources.Label(feed.Root)} · {elapsed.ElapsedMilliseconds} ms";
             var next = feed?.Version ?? await Task.Run(NewestBuild, check.Token).WaitAsync(check.Token);
             if (_session.Closed || cts.IsCancellationRequested) return;
             var current = typeof(MainWindow).Assembly.GetName().Version!;
@@ -174,14 +200,22 @@ public sealed partial class MainWindow
                 MainAbout.CancelUpdate.Visibility = MainAbout.DownloadBar.Visibility = Visibility.Visible;
                 MainAbout.DownloadBar.Value = 0;
                 MainAbout.UpdateStatusText.Text = "正在下载并校验更新…";
+                string line = source;
+                var route = new Progress<string>(host => line = host);
+                elapsed.Restart();
                 var progress = new Progress<int>(value =>
                 {
-                    if (!_session.Closed && _feedCancellation == cts) MainAbout.DownloadBar.Value = value;
+                    if (_session.Closed || _feedCancellation != cts) return;
+                    if (value == 0) elapsed.Restart();
+                    MainAbout.DownloadBar.Value = value;
+                    MainAbout.UpdateStatusText.Text = line + " · " + MirrorSources.Transfer(value, feed.Size, elapsed.Elapsed);
                 });
                 using var download = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
                 download.CancelAfter(TimeSpan.FromMinutes(10));
                 string directory = LocalFeed;
-                file = await Task.Run(() => feed.DownloadAsync(directory, progress, download.Token), download.Token).WaitAsync(download.Token);
+                file = await Task.Run(() => github
+                    ? feed.DownloadFromAsync(directory, progress, mirrors, route, download.Token)
+                    : feed.DownloadAsync(directory, progress, download.Token), download.Token).WaitAsync(download.Token);
             }
             using var locked = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (feed != null) await feed.VerifyAsync(locked, cts.Token);
@@ -206,7 +240,7 @@ public sealed partial class MainWindow
             {
                 MainAbout.CancelUpdate.Visibility = MainAbout.DownloadBar.Visibility = MainAbout.UpdateProgressRing.Visibility = Visibility.Collapsed;
                 MainAbout.UpdateProgressRing.IsActive = false;
-                MainAbout.SourceChoice.IsEnabled = MainAbout.SourcePath.IsEnabled = MainAbout.SaveSource.IsEnabled = MainAbout.ViewButton.IsEnabled = MainAbout.CheckButton.IsEnabled = true;
+                MainAbout.Mirrors.IsEnabled = MainAbout.SourceChoice.IsEnabled = MainAbout.SourcePath.IsEnabled = MainAbout.SaveSource.IsEnabled = MainAbout.ViewButton.IsEnabled = MainAbout.CheckButton.IsEnabled = true;
             }
         }
     }

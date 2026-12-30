@@ -16,6 +16,16 @@ $product = Get-Content -Raw -Encoding UTF8 -LiteralPath "$root/schema/product.js
 if ($manifest.Package.Applications.Application.Executable -cne $product.coreExecutable) {
     throw 'Notification manifest does not match schema/product.json'
 }
+# Sparse packages use /nv because the executable is external. Check the required declarations here.
+$ns=[Xml.XmlNamespaceManager]::new($manifest.NameTable)
+$ns.AddNamespace('m','http://schemas.microsoft.com/appx/manifest/foundation/windows10')
+$ns.AddNamespace('r','http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities')
+$ns.AddNamespace('u3','http://schemas.microsoft.com/appx/manifest/uap/windows10/3')
+$ns.AddNamespace('u10','http://schemas.microsoft.com/appx/manifest/uap/windows10/10')
+foreach($required in 'r:Capability[@Name="runFullTrust"]','r:Capability[@Name="unvirtualizedResources"]','u3:Capability[@Name="userNotificationListener"]'){
+    if(!$manifest.SelectSingleNode("/m:Package/m:Capabilities/$required",$ns)){throw "Missing notification capability: $required"}
+}
+if(!$manifest.SelectSingleNode('/m:Package/m:Properties/u10:AllowExternalContent[text()="true"]',$ns)){throw 'Missing AllowExternalContent'}
 $manifest.Package.Identity.Version = "$Version.0"
 $manifest.Save("$src\AppxManifest.xml")
 Copy-Item -LiteralPath "$root\assets\jinc-256.png" -Destination "$src\Logo.png"

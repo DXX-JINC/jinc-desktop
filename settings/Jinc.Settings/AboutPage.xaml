@@ -33,6 +33,8 @@
                         </ComboBox>
                         <TextBox x:Name="FeedPath" Visibility="Collapsed" Header="NAS 更新目录" MaxLength="1024"
                                  PlaceholderText="https://nas.example.com/jinc/ 或 \\NAS\jinc" />
+                        <TextBox x:Name="FeedMirrors" Visibility="Collapsed" Header="GitHub 备用 HTTPS 目录（可选，每行一个，最多两个）"
+                                 AcceptsReturn="True" MaxLength="2052" PlaceholderText="留空只使用 GitHub。请勿填写密码或令牌。" />
                         <TextBlock x:Name="FeedHint" IsTextSelectionEnabled="True" TextWrapping="Wrap" Style="{StaticResource RowNoteStyle}" />
                         <Button x:Name="SaveFeed" Content="保存更新源" />
                     </StackPanel>

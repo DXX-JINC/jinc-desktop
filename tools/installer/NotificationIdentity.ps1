@@ -3,9 +3,27 @@ param(
     [Parameter(Mandatory)][ValidateSet('Enable','Remove')][string]$Action,
     [Parameter(Mandatory)][string]$InstallDir,
     [ValidatePattern('^[A-F0-9]{64}$')][string]$CertificateHash,
-    [ValidatePattern('^[A-F0-9]{64}$')][string]$PackageHash
+    [ValidatePattern('^[A-F0-9]{64}$')][string]$PackageHash,
+    [switch]$RemovalWorker
 )
 $ErrorActionPreference = 'Stop'
+if ($Action -eq 'Remove' -and !$RemovalWorker) {
+    $arguments='-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -Action Remove -InstallDir "{1}" -RemovalWorker' -f $PSCommandPath,$InstallDir
+    # Notification identity is optional. Do not block program removal on an unavailable AppX service.
+    $log=Join-Path $env:TEMP ("jinc-uninstall-notifications-"+[guid]::NewGuid().ToString('N')+'.log')
+    try {
+        $worker=Start-Process "$PSHOME\powershell.exe" -ArgumentList $arguments -WindowStyle Hidden -PassThru -RedirectStandardError $log
+        if(!$worker.WaitForExit(15000)){
+            try {$worker.Kill()} catch {}
+            throw 'Windows notification removal timed out.'
+        }
+        if($worker.ExitCode -ne 0){throw "Windows notification removal returned $($worker.ExitCode)"}
+        if([IO.File]::Exists($log) -and [IO.FileInfo]::new($log).Length -eq 0){[IO.File]::Delete($log)}
+    } catch {
+        try {[IO.File]::AppendAllText($log,[Environment]::NewLine+$_.Exception.Message)}catch{}
+    } finally {if($worker){$worker.Dispose()}}
+    exit 0
+}
 # Setup may inherit PowerShell 7 module paths. Load inbox modules from Windows PowerShell only.
 $env:PSModulePath = "$PSHOME\Modules"
 Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1" -ErrorAction Stop
@@ -27,12 +45,18 @@ function Get-JincIdentity {
     }
     return $existing
 }
+$step='读取当前用户的通知注册信息'
+trap {
+    [Console]::Error.WriteLine($step+' / '+$_.Exception.Message)
+    exit 1
+}
 $existing = Get-JincIdentity
 if ($Action -eq 'Remove') {
     if ($existing) { Remove-AppxPackage -Package $existing.PackageFullName }
     exit 0
 }
 
+$step='校验通知包和签名'
 $msix = "$PSScriptRoot\Notifications.msix"
 $cer = "$PSScriptRoot\Notifications.cer"
 if (!(Test-Path -LiteralPath "$InstallDir\Jinc.exe" -PathType Leaf) -or
@@ -49,6 +73,7 @@ $signal = "$PSScriptRoot\$runId.done"
 $storePath = "Cert:\LocalMachine\TrustedPeople\$($cert.Thumbprint)"
 $helper = $null
 try {
+    $step='请求临时证书授权'
     if (!(Test-Path -LiteralPath $storePath)) {
         $arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}\TrustNotifications.ps1" -CertificateHash {1} -RunId {2}' -f $PSScriptRoot,$CertificateHash,$runId
         $helper = Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList $arguments -Verb RunAs -WindowStyle Hidden -PassThru
@@ -58,12 +83,13 @@ try {
             Start-Sleep -Milliseconds 150
         }
     }
+    $step='验证系统信任状态'
     if ((Get-AuthenticodeSignature -LiteralPath $msix).Status -ne 'Valid') { throw 'Untrusted notification identity' }
-    if ($existing) { Remove-AppxPackage -Package $existing.PackageFullName }
-    # The OS owns only the identity metadata. Keep the binaries in the directory chosen in Setup.
-    $systemVolume = Get-AppxVolume | Where-Object IsSystemVolume
-    if (!$systemVolume) { throw 'Windows system package volume unavailable' }
-    Add-AppxPackage -Path $msix -ExternalLocation $InstallDir -Volume $systemVolume
+    # Let Windows validate and register the signed identity for this user.
+    # Never remove a working registration merely because the new attempt failed.
+    $step='注册当前用户的通知身份包'
+    Add-AppxPackage -Path $msix -ExternalLocation $InstallDir -ErrorAction Stop
+    $step='确认通知注册状态'
     if (!(Get-JincIdentity)) { throw 'Missing registration' }
 } finally {
     if ($helper) {

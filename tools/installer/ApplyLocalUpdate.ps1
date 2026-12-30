@@ -107,6 +107,26 @@ try {
     & $update @dataArgs -InstallDirectory $root -PackageDirectory $pkg -StatePath $state -WaitForProcessId 0 -StartCore 1 -StartupTimeoutSeconds 40
     $result=Get-Content -LiteralPath "$PSScriptRoot\result.json" -Raw -Encoding UTF8 | ConvertFrom-Json
     if($result.error){throw $result.error}
+    # Inno retains this non-manifest helper across in-place upgrades. Only replace known builds.
+    try {
+        $dest=Join-Path $root 'NotificationIdentity.ps1'
+        $source=Join-Path $PSScriptRoot 'notification\NotificationIdentity.ps1'
+        if([IO.File]::Exists($dest) -and [IO.File]::Exists($source)){
+            foreach($item in $dest,$root,$source){
+                if([IO.File]::GetAttributes($item) -band [IO.FileAttributes]::ReparsePoint){throw 'Linked notification helper'}
+            }
+            $previous=(Get-FileHash -LiteralPath $dest).Hash
+            if($previous -in @('55195A1002349E8AA8F36AA7287A7F545A36F0723A3AF62224164815CDDFBA8B','EFEE864AB6D6C7B6952FED31ABCEE3C5A1888E69997E097EAD8E241606AE7B24','D8367A772A94DD0C02A05A31F7F7BA82EC72B3106878935204D03EFB53B34E0A')){
+                $temp=$dest+'.'+[guid]::NewGuid().ToString('N')
+                [IO.File]::Copy($source,$temp,$false)
+                try {
+                    if((Get-FileHash -LiteralPath $temp).Hash -ne '5D563F1E01BA59D9A22A1E3CC2BAD7B7F034D654D3CAEC1D36FD51243B4CBA6A' -or (Get-FileHash -LiteralPath $dest).Hash -ne $previous){throw 'Notification helper changed'}
+                    [IO.File]::Replace($temp,$dest,($temp+'.old'))
+                    [IO.File]::Delete($temp+'.old')
+                } finally {if([IO.File]::Exists($temp)){[IO.File]::Delete($temp)}}
+            }
+        }
+    } catch {Write-Warning $_.Exception.Message}
     Send-JincProgress 98
     if((Get-FileHash (Join-Path $root 'Jinc.exe')).Hash -ne (Get-FileHash $newExe).Hash){throw '安装后的程序未通过校验。'}
     try {
@@ -179,9 +199,11 @@ try {
             $stopped=$true
             $ps=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
             $args='-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -Action Enable -InstallDir "{1}" -CertificateHash {2} -PackageHash {3}' -f "$identity\NotificationIdentity.ps1",$root,$hashes.certificate,$hashes.package
-            $register=Start-Process -FilePath $ps -ArgumentList $args -WorkingDirectory $identity -WindowStyle Hidden -PassThru
+            $noticeLog=Join-Path $env:TEMP ('jinc-notify-'+[guid]::NewGuid().ToString('N')+'.log')
+            $register=Start-Process -RedirectStandardError $noticeLog -FilePath $ps -ArgumentList $args -WorkingDirectory $identity -WindowStyle Hidden -PassThru
             try{
-                if(!$register.WaitForExit(90000) -or $register.ExitCode -ne 0){throw 'Windows 通知未重新注册。'}
+                if(!$register.WaitForExit(90000) -or $register.ExitCode -ne 0){throw "Windows 通知未重新注册。日志 $noticeLog"}
+                if([IO.File]::Exists($noticeLog) -and [IO.FileInfo]::new($noticeLog).Length -eq 0){[IO.File]::Delete($noticeLog)}
             } finally {$register.Dispose()}
         }catch{
             [IO.File]::WriteAllText("$PSScriptRoot\notification-warning.txt","新版已安装，但 Windows 通知注册未完成：$($_.Exception.Message)。可通过完整安装包重新启用。",[Text.Encoding]::Unicode)

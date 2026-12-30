@@ -17,7 +17,12 @@ VersionInfoVersion={#AppVersion}.0
 AppPublisher={#ProductPublisher}
 VersionInfoCompany={#ProductCompany}
 DefaultDirName={localappdata}\Programs\{#ProductDisplayName}
+#ifdef UnifiedSetup
+DisableDirPage=yes
+UsePreviousAppDir=no
+#else
 DisableDirPage=no
+#endif
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -54,8 +59,8 @@ Source: "..\..\dist\{#InstallSource}\*"; DestDir: "{app}"; Flags: ignoreversion 
 Root: HKCU; Subkey: "Software\jinc桌面"; ValueType: string; ValueName: "InstallDir"; ValueData: "{app}"; Flags: uninsdeletevalue uninsdeletekeyifempty
 
 [Icons]
-Name: "{userprograms}\jinc桌面"; Filename: "{app}\{#ProductCoreExecutable}"; AppUserModelID: "{#ProductAppId}"
-Name: "{userdesktop}\jinc桌面"; Filename: "{app}\{#ProductCoreExecutable}"; Tasks: desktopicon; AppUserModelID: "{#ProductAppId}"
+Name: "{userprograms}\jinc桌面"; Filename: "{app}\{#ProductCoreExecutable}"; AppUserModelID: "{#ProductAppId}"; Flags: uninsneveruninstall
+Name: "{userdesktop}\jinc桌面"; Filename: "{app}\{#ProductCoreExecutable}"; Tasks: desktopicon; Check: CanCreateDesktopLink; AppUserModelID: "{#ProductAppId}"; Flags: uninsneveruninstall
 
 [Run]
 Filename: "{app}\{#ProductCoreExecutable}"; Description: "{cm:LaunchProgram,jinc桌面}"; Flags: nowait postinstall skipifsilent; Check: ShouldOfferLaunch
@@ -84,13 +89,42 @@ en.PrivacyTitle=Privacy Policy
 en.PrivacyCheck=I have read and acknowledge the jinc Desktop Data and Privacy Notice (&P)
 en.Review=Read the full text below. Check the box to proceed or cancel setup.
 en.CleanupFailed=Could not clean up Windows integration. Close jinc桌面 and retry.
-zh.CleanupFailed=无法清理 Windows 启动项或服务，请关闭 jinc桌面后重试。
+zh.CleanupFailed=卸载未完成，请关闭 jinc 后重试。可在 %TEMP% 查看 jinc-uninstall- 开头的日志。
 
 [Code]
 var
   TrustWarning: Boolean;
   TrustCheck: TNewCheckBox;
   TrustPage: TOutputMsgMemoWizardPage;
+
+function CanCreateDesktopLink(): Boolean;
+var
+  Desktop, LinkPath, Target, Id: String;
+  Explorer, Folder, Item, Shell, Link: Variant;
+begin
+  Result := False;
+  Desktop := ExpandConstant('{userdesktop}');
+  LinkPath := AddBackslash(Desktop) + 'jinc桌面.lnk';
+  if not FileExists(LinkPath) then
+  begin
+    Result := not FileExists(ExpandConstant('{commondesktop}\jinc桌面.lnk'));
+    Exit;
+  end;
+  try
+    Explorer := CreateOleObject('Shell.Application');
+    Folder := Explorer.NameSpace(Desktop);
+    Item := Folder.ParseName('jinc桌面.lnk');
+    Id := Item.ExtendedProperty('System.AppUserModel.ID');
+    if CompareText(Id, '{#ProductAppId}') <> 0 then Exit;
+    Shell := CreateOleObject('WScript.Shell');
+    Link := Shell.CreateShortcut(LinkPath);
+    Target := Link.TargetPath;
+    Result := (Link.Arguments = '') and
+      (CompareText(ExtractFileName(Target), '{#ProductCoreExecutable}') = 0);
+  except
+    Log('Cannot identify existing shortcut. Leaving it untouched.');
+  end;
+end;
 
 function ShouldOfferLaunch(): Boolean;
 begin
@@ -110,7 +144,7 @@ begin
   TrustCheck.Width := TrustPage.SurfaceWidth;
   TrustCheck.Height := ScaleY(30);
   TrustCheck.Caption := CustomMessage('TrustCheck');
-  TrustCheck.Checked := False;
+  TrustCheck.Checked := not WizardSilent;
 end;
 
 function ConfigureNotifications(Enable: Boolean): Boolean;
@@ -157,6 +191,24 @@ begin
 #endif
 end;
 
+var
+  LastReported: Integer;
+
+procedure ReportFresh(Percent: Integer);
+begin
+  if WizardSilent and (GetEnv('JINC_FRESH_UI') = '1') and (Percent > LastReported) then
+  begin
+    LastReported := Percent;
+    SaveStringToFile(ExpandConstant('{src}\fresh-progress.txt'), IntToStr(Percent), False);
+  end;
+end;
+
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+begin
+  if MaxProgress > 0 then
+    ReportFresh(22 + CurProgress div ((MaxProgress div 54) + 1));
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Code: Integer;
@@ -164,6 +216,7 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
+    ReportFresh(77);
     if (GetEnv('JINC_SETUP_COMPACT') = '1') and FileExists(ExpandConstant('{app}\Settings\Maintenance\CompactRuntime.ps1')) then
     begin
       WizardForm.StatusLabel.Caption := CustomMessage('RuntimeCompression');
@@ -174,6 +227,7 @@ begin
       else if Code <> 0 then
         Log('Optional runtime compression failed: ' + IntToStr(Code));
     end;
+    ReportFresh(86);
     DataRoot := GetEnv('JINC_SETUP_DATA');
     if (DataRoot <> '') and FileExists(ExpandConstant('{app}\Settings\Maintenance\Storage.ps1')) then
     begin
@@ -183,12 +237,12 @@ begin
         '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
         RaiseException('无法准备个人数据目录，请检查权限、可用空间及目标路径。原数据仍保留。');
     end;
+    ReportFresh(94);
+    if WizardSilent and (GetEnv('JINC_FRESH_UI') = '1') then Exit;
     if not ConfigureNotifications(TrustCheck.Checked) then
     begin
-      if TrustCheck.Checked then
-        if not ConfigureNotifications(False) then
-          Log('Previous notification identity could not be removed.');
       TrustWarning := True;
+      if WizardSilent then SaveStringToFile(ExpandConstant('{src}\fresh-warning.txt'), '1', False);
     end;
   end;
 end;
@@ -212,16 +266,29 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Code: Integer;
+  DataOption: String;
 begin
   if CurUninstallStep = usUninstall then
   begin
+    DataOption := ' -KeepData';
+    if not UninstallSilent then
+    begin
+      if MsgBox('是否保留 jinc 个人数据？' + #13#10 + #13#10 +
+        '是：保留个人设置、账号、插件和备份。' + #13#10 +
+        '否：查看清单，再确认删除。', mbConfirmation, MB_YESNO) = IDNO then
+        DataOption := ' -ReviewData';
+    end;
+    UninstallProgressForm.StatusLabel.Caption := '正在注销 jinc 通知服务…';
+    UninstallProgressForm.ProgressBar.Position := UninstallProgressForm.ProgressBar.Max div 10;
     if not ConfigureNotifications(False) then
     begin
       SuppressibleMsgBox(CustomMessage('CleanupFailed'), mbError, MB_OK, IDOK);
       Abort;
     end;
+    UninstallProgressForm.StatusLabel.Caption := '正在退出 jinc 并校验程序文件，请留意数据确认窗口…';
+    UninstallProgressForm.ProgressBar.Position := UninstallProgressForm.ProgressBar.Max div 4;
     if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-      ExpandConstant('-NoProfile -ExecutionPolicy Bypass -File "{app}\Uninstall.ps1" -Confirmed -Quiet -IntegrationOnly'),
+      ExpandConstant('-NoProfile -STA -NonInteractive -ExecutionPolicy Bypass -File "{app}\Uninstall.ps1" -Confirmed -Quiet -IntegrationOnly') + DataOption,
       '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
     begin
       SuppressibleMsgBox(CustomMessage('CleanupFailed'), mbError, MB_OK, IDOK);

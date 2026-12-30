@@ -1,4 +1,4 @@
-jinc Desktop 0.2.0 | Data and privacy notice
+jinc Desktop 0.2.1 | Data and privacy notice
 
 Maintainer JINC (GitHub DXX-JINC). Use GitHub for general feedback after publication. Do not post credentials, account exports, private screenshots, raw logs or crash dumps.
 
