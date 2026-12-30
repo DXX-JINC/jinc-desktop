@@ -10,6 +10,7 @@
 #include <map>
 #include <numbers>
 
+#include "community_cards.h"
 namespace jinc {
 
 namespace {
@@ -616,6 +617,13 @@ void PaintNotes(Canvas& c, WidgetContent& n, const Pal& p, float fw, float fh, s
     const D2D1_RECT_F box = D2D1::RectF(kPad + 2, kPad + 24, fw - kPad - 2, fh - kPad);
     hits.push_back({D2D1::RectF(0, 0, fw, fh), L"text"});
     const float size = 13.5f;
+    if (!n.editing && n.text == L"@jinc") {
+        static ULONGLONG next{};
+        static std::wstring card;
+        if (GetTickCount64() >= next) { card=CommunityCard(L"widget"); next=GetTickCount64()+3000; }
+        c.Text(card.empty()?L"暂无插件内容":card.c_str(), box, size, p.faint, DWRITE_FONT_WEIGHT_NORMAL, 0, true);
+        return;
+    }
     if (n.text.empty() && !n.editing) {
         c.Text(Tr(L"Tap to write…"), box, size, p.faint, DWRITE_FONT_WEIGHT_NORMAL, 0, true);
         return;
