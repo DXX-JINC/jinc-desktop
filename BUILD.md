@@ -9,7 +9,7 @@
 dotnet run --project tests/DesktopFeedChecks -c Release
 ```
 
-构建结果为 dist/OnlineRelease/jinc-0.2.1-win-x64.exe。脚本不会上传或安装。编译设置程序时请保留 -p:PublicBuild=true，以使用系统字体。桌面与面板采用独立版本。
+构建结果为 dist/OnlineRelease/jinc-0.2.5-win-x64.exe。脚本不会上传或安装。编译设置程序时请保留 -p:PublicBuild=true，以使用系统字体。桌面与面板采用独立版本。
 
 ## 维护更新源
 
