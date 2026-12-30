@@ -347,6 +347,7 @@ private:
     bool dndOn_ = false;
     std::vector<std::wstring> moduleRowsText_; // controlRows as set
     std::vector<ControlPlace> places_;         // where each module is drawn
+    std::wstring communityCard_;
     int moduleRows_ = 0;
     float buttonSize_ = 60;
     std::map<std::wstring, std::optional<bool>> moduleOn_; // the system's switches as last read (none: unavailable)

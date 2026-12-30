@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "community_cards.h"
 namespace jinc {
 
 namespace {
@@ -147,6 +148,8 @@ void ControlCenter::LayoutModules()
 #ifdef JINC_AIRFLASH_TEST
     AddAirPlayTile(places_, true);
 #endif
+    communityCard_=CommunityCard(L"control");
+    if (!communityCard_.empty()) places_.push_back({L"community", ModuleForm::Wide, count++, 0, 4});
     moduleRows_ = count;
 }
 
@@ -195,6 +198,12 @@ void ControlCenter::PaintModules(Canvas& c, const Theme& t)
 
 void ControlCenter::PaintModule(Canvas& c, const Theme& t, const ControlPlace& place, const ShapeDip& shape)
 {
+    if (place.id == L"community") {
+        auto box=shape.rect;
+        box.left+=kPad; box.right-=kPad;
+        c.Text(L"插件 · "+communityCard_, box, 13.f, t.text);
+        return;
+    }
     const ModuleSpec& spec = *Spec(place.id);
     const D2D1_RECT_F r = shape.rect;
     bool known = false;
@@ -272,7 +281,7 @@ void ControlCenter::ReadModules()
 {
     std::vector<std::wstring> ids;
     for (const ControlPlace& p : places_)
-        if (p.id != L"airplay" && p.id != L"stage" && !Spec(p.id)->action)
+        if (p.id != L"community" && p.id != L"airplay" && p.id != L"stage" && !Spec(p.id)->action)
             ids.push_back(p.id);
     if (ids.empty())
         return;
