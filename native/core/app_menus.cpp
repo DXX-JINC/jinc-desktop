@@ -35,6 +35,7 @@
 #include <thread>
 #include <utility>
 
+#include "community_cards.h"
 namespace jinc {
 
 namespace {
@@ -565,7 +566,8 @@ void ShowBarContextMenu(const AppMenuEnv& env, POINT pt)
         entries.push_back({Tr(L"Resume jinc Desktop (paused for game)"), CmdResumeGamePause});
         entries.push_back({});
     }
-    entries.push_back({Tr(L"Appearance Settings…"), CmdSettings});
+    if (auto card=CommunityCard(L"dock"); !card.empty()) entries.push_back({L"插件 · "+card, 0, false, true});
+    entries.push_back({Tr(L"jinc Desktop Settings"), CmdSettings});
     entries.push_back({});
     entries.push_back({Tr(L"Show Desktop"), CmdDesktop});
     entries.push_back({Tr(L"Task Manager"), CmdTaskManager});
@@ -735,6 +737,7 @@ void ShowSystemMenu(const AppMenuEnv& env, POINT pt, std::function<void()> onPic
             entries.push_back({Tr(L"System tray"), CmdTray});
         entries.push_back({});
     }
+    if (auto card=CommunityCard(L"menu"); !card.empty()) entries.push_back({L"插件 · "+card, 0, false, true});
     entries.push_back({Tr(L"jinc Desktop Settings"), CmdJincSettings});
     entries.push_back({Tr(L"Windows Settings"), CmdWindowsSettings});
     entries.push_back({});

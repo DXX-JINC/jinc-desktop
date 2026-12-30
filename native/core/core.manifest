@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity type="win32" name="Jinc" version="0.2.1.0" processorArchitecture="amd64"/>
+  <assemblyIdentity type="win32" name="Jinc" version="0.2.5.0" processorArchitecture="amd64"/>
   <msix xmlns="urn:schemas-microsoft-com:msix.v1" publisher="CN=Jinc Desktop Notifications"
         packageName="Jinc.Desktop.Notifications" applicationId="Jinc"/>
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
