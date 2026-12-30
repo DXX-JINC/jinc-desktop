@@ -96,7 +96,7 @@ public partial class App : Application
                     var text = new Microsoft.UI.Xaml.Controls.TextBlock
                     {
                         FontFamily = (Microsoft.UI.Xaml.Media.FontFamily)Resources[key],
-                        Text = "jinc 桌面 0.2.1"
+                        Text = "jinc 桌面 0.2.5"
                     };
                     LayoutTrace("Measure " + key);
                     text.Measure(new Windows.Foundation.Size(400, 80));

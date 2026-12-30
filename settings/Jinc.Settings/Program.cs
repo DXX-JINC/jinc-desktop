@@ -15,6 +15,7 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--community-check") return CardWorker.Run();
         // Never the install folder: what this starts would inherit it, and a folder some process
         // is in cannot be replaced by an update.
         string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

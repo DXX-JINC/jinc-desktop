@@ -34,8 +34,8 @@ public sealed partial class MainWindow
         {
             ReleasePanel();
             restore.IsEnabled = package.Installed;
-            version.Text = "插件面板 · 内置 0.2.4";
-            if (package.Enabled)
+            version.Text = "插件面板 · 内置 0.2.5";
+            if (package.Enabled && package.Current() >= new Version(0, 2, 5))
             {
                 try
                 {
