@@ -1,6 +1,32 @@
 ﻿param([string]$InstallDirectory,[switch]$CheckOnly,[switch]$EnableNotifications,[string]$ConfirmedFrom)
 $ErrorActionPreference='Stop'
 
+function Invoke-JincRegistration([string]$exe,[string]$arguments,[string]$directory,[string]$log,[int]$timeout) {
+    # Windows PowerShell 5.1 may return a null ExitCode for Start-Process with stderr redirected.
+    $start=[Diagnostics.ProcessStartInfo]::new($exe,$arguments)
+    $start.WorkingDirectory=$directory
+    $start.UseShellExecute=$false
+    $start.CreateNoWindow=$true
+    $start.RedirectStandardError=$true
+    $process=$null
+    try {
+        $process=[Diagnostics.Process]::Start($start)
+        $read=$process.StandardError.ReadToEndAsync()
+        if(!$process.WaitForExit($timeout)) {
+            try {$process.Kill()} catch {}
+            throw '通知注册超时，请检查 Windows 通知设置。'
+        }
+        if($process.ExitCode -ne 0) {
+            $detail=if($read.Wait(2000)){$read.Result}else{'Standard error unavailable'}
+            throw "Windows PowerShell exit $($process.ExitCode) $detail"
+        }
+    } catch {
+        [IO.File]::WriteAllText($log,$_.Exception.Message,[Text.Encoding]::UTF8)
+        throw "Windows 通知未重新注册。日志 $log"
+    } finally {
+        if($process){$process.Dispose()}
+    }
+}
 # Keep progress out of the PowerShell object pipeline and the result file.
 function Send-JincProgress([int]$Start,[int]$Span=0,[int]$Done=0,[int]$Total=1) {
     if ($env:JINC_INSTALL_PROGRESS -ne '1') { return }
@@ -116,11 +142,11 @@ try {
                 if([IO.File]::GetAttributes($item) -band [IO.FileAttributes]::ReparsePoint){throw 'Linked notification helper'}
             }
             $previous=(Get-FileHash -LiteralPath $dest).Hash
-            if($previous -in @('55195A1002349E8AA8F36AA7287A7F545A36F0723A3AF62224164815CDDFBA8B','EFEE864AB6D6C7B6952FED31ABCEE3C5A1888E69997E097EAD8E241606AE7B24','D8367A772A94DD0C02A05A31F7F7BA82EC72B3106878935204D03EFB53B34E0A')){
+            if($previous -in @('5D563F1E01BA59D9A22A1E3CC2BAD7B7F034D654D3CAEC1D36FD51243B4CBA6A','55195A1002349E8AA8F36AA7287A7F545A36F0723A3AF62224164815CDDFBA8B','EFEE864AB6D6C7B6952FED31ABCEE3C5A1888E69997E097EAD8E241606AE7B24','D8367A772A94DD0C02A05A31F7F7BA82EC72B3106878935204D03EFB53B34E0A')){
                 $temp=$dest+'.'+[guid]::NewGuid().ToString('N')
                 [IO.File]::Copy($source,$temp,$false)
                 try {
-                    if((Get-FileHash -LiteralPath $temp).Hash -ne '5D563F1E01BA59D9A22A1E3CC2BAD7B7F034D654D3CAEC1D36FD51243B4CBA6A' -or (Get-FileHash -LiteralPath $dest).Hash -ne $previous){throw 'Notification helper changed'}
+                    if((Get-FileHash -LiteralPath $temp).Hash -ne '99316E3CB782A4920BC3AC1731F780EDDAEFAA0567007F54091A4813B36C6CF5' -or (Get-FileHash -LiteralPath $dest).Hash -ne $previous){throw 'Notification helper changed'}
                     [IO.File]::Replace($temp,$dest,($temp+'.old'))
                     [IO.File]::Delete($temp+'.old')
                 } finally {if([IO.File]::Exists($temp)){[IO.File]::Delete($temp)}}
@@ -200,13 +226,9 @@ try {
             $ps=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
             $args='-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -Action Enable -InstallDir "{1}" -CertificateHash {2} -PackageHash {3}' -f "$identity\NotificationIdentity.ps1",$root,$hashes.certificate,$hashes.package
             $noticeLog=Join-Path $env:TEMP ('jinc-notify-'+[guid]::NewGuid().ToString('N')+'.log')
-            $register=Start-Process -RedirectStandardError $noticeLog -FilePath $ps -ArgumentList $args -WorkingDirectory $identity -WindowStyle Hidden -PassThru
-            try{
-                if(!$register.WaitForExit(90000) -or $register.ExitCode -ne 0){throw "Windows 通知未重新注册。日志 $noticeLog"}
-                if([IO.File]::Exists($noticeLog) -and [IO.FileInfo]::new($noticeLog).Length -eq 0){[IO.File]::Delete($noticeLog)}
-            } finally {$register.Dispose()}
+            Invoke-JincRegistration $ps $args $identity $noticeLog 90000
         }catch{
-            [IO.File]::WriteAllText("$PSScriptRoot\notification-warning.txt","新版已安装，但 Windows 通知注册未完成：$($_.Exception.Message)。可通过完整安装包重新启用。",[Text.Encoding]::Unicode)
+            [IO.File]::WriteAllText("$PSScriptRoot\notification-warning.txt","新版已安装，但 Windows 通知注册未完成：$($_.Exception.Message)。请查看日志后重试。",[Text.Encoding]::Unicode)
         }finally{
             if($stopped){
                 try {Start-Process -FilePath $core -WorkingDirectory $env:USERPROFILE -WindowStyle Hidden}

@@ -58,6 +58,8 @@ $plan=Get-DataPlan $root $app $false
 Put-TestFile "$root\Profile\settings.json" 'changed'
 Must-Reject {Remove-DataPlan $plan}
 Put-TestFile "$root\Plugins\Battery\Jinc.Battery.exe"
+Put-TestFile "$root\Plugins\Community\state-v1.json"
+Put-TestFile "$root\Plugins\Community\menu.txt"
 Remove-DataPlan (Get-DataPlan $root $app $false)
 if([IO.Directory]::Exists($root)){throw 'residual data'}
 foreach($dir in "$test\outside",$app,"$test\自定义 目录",$test){[IO.Directory]::Delete($dir,$false)}

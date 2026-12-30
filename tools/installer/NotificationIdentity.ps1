@@ -90,7 +90,11 @@ try {
     $step='注册当前用户的通知身份包'
     Add-AppxPackage -Path $msix -ExternalLocation $InstallDir -ErrorAction Stop
     $step='确认通知注册状态'
-    if (!(Get-JincIdentity)) { throw 'Missing registration' }
+    $registered=Get-JincIdentity
+    $expected=([version](Get-Item -LiteralPath "$InstallDir\Jinc.exe").VersionInfo.FileVersion).ToString(3)
+    if (!$registered -or [string]$registered.Status -ne 'Ok' -or ([version]$registered.Version).ToString(3) -ne $expected) {
+        throw "Notification identity mismatch: expected $expected, found $($registered.Version) ($($registered.Status))"
+    }
 } finally {
     if ($helper) {
         New-Item -ItemType File -Path $signal | Out-Null

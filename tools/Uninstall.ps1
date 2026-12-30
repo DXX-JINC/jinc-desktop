@@ -227,6 +227,7 @@ function Get-DataPlan([string]$Root,[string]$Program,[bool]$Legacy) {
     }
     if($Legacy){$rules['.']="$profile|$accounts|$cache"}else{$rules['Profile']=$profile}
     $rules[$plugin]='(Battery|PluginPanel|WishWall|ext-airflash)\.(jincplugin|disabled|removed)|market-auto\.enabled|market-mirrors\.txt'
+    $rules["$plugin\Community"]='state-v1\.json|(menu|dock|control|widget|settings)\.txt'
     $rules["$plugin\Cache"]='catalog-v1\.json'
     $rules["$plugin\Data"]=''
     $rules["$plugin\Data\WishWall"]='drafts\.json|board\.json'

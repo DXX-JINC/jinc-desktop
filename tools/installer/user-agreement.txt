@@ -1,4 +1,4 @@
-jinc桌面 0.2.1 · 使用与许可说明
+jinc桌面 0.2.5 · 使用与许可说明
 
 维护者 JINC（GitHub 用户 DXX-JINC）。本项目为独立衍生版本，上游作者及相关服务商不负责本版本的维护或支持。项目公开后通过维护者 GitHub 仓库的 Issues 提交一般反馈。请勿公开账号、密码或日志原件。
 
@@ -7,4 +7,4 @@ jinc桌面 0.2.1 · 使用与许可说明
 软件会按设置改变桌面、任务栏、自启动和通知行为。安装、升级和卸载前请备份个人数据。请阅读同目录 privacy-policy.txt。本软件按许可证所列条件提供，适用法律另有规定的除外。
 
 
-安装包所附 Microsoft Windows App SDK 和 Windows SDK 运行组件适用各自随附的 Microsoft 许可条款。安装前请阅读这些条款。选择同意表示你接受适用于这些组件的条款。再分发这些组件时，请遵守各自的分发条件并向接收者提供相应条款。此项仅涉及微软组件，不改变 jinc 开源部分的许可。安装后可在 Documents/ThirdPartyNotices 查看。对应源码见 https://github.com/DXX-JINC/jinc-desktop/tree/v0.2.1 。
+安装包所附 Microsoft Windows App SDK 和 Windows SDK 运行组件适用各自随附的 Microsoft 许可条款。安装前请阅读这些条款。选择同意表示你接受适用于这些组件的条款。再分发这些组件时，请遵守各自的分发条件并向接收者提供相应条款。此项仅涉及微软组件，不改变 jinc 开源部分的许可。安装后可在 Documents/ThirdPartyNotices 查看。对应源码见 https://github.com/DXX-JINC/jinc-desktop/tree/v0.2.5 。

@@ -98,7 +98,7 @@ if ($InstallSource -eq "Jinc020-Layout") { $out = "$root\dist\jinc-$Version-layo
 if ($InstallSource -eq "Jinc020-Reinstall") { $out = "$root\dist\jinc-$Version-reinstall-win-x64.exe" }
 if ($InstallSource -eq "Jinc020-Lean") { $out = "$root\dist\jinc-$Version-lean-win-x64.exe" }
 if ($InstallSource -eq "Jinc020-AirTest") { $out = "$root\dist\jinc-$Version-airtest-win-x64.exe" }
-if ($Version -eq '0.2.1' -and (Test-Path -LiteralPath $out)) { throw "Preserving existing 0.2.1 artifact: $out" }
+if ($Version -eq '0.2.5' -and (Test-Path -LiteralPath $out)) { throw "Preserving existing 0.2.5 artifact: $out" }
 $payloadResources = @("/resource:$zip,update.zip")
 if ($InstallSource -in 'Jinc020-Consolidated','Jinc020-Retry','Jinc020-Focus','Jinc020-Combined','Jinc020-Online') {
     python "$PSScriptRoot\build-cab.py" $zip $work

@@ -2,7 +2,7 @@
 from pathlib import Path
 import shutil, hashlib, json, zipfile
 root = Path.cwd()
-version = '0.2.1'
+version = '0.2.5'
 payload = root/'dist/Jinc020-Online'
 core = 'native/build/stable020/Jinc.exe'
 zip_path = root/'native/build/jinc020-online-update.zip'
