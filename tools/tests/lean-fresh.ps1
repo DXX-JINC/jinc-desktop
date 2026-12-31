@@ -20,16 +20,16 @@ Set-Location $root
 $dir=Join-Path $root ("native\build\lean-check-"+[guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $dir|Out-Null
 $flavour=if($Online){'online'}elseif($Combined){'combined'}elseif($Focus){'focus'}elseif($Retry){'retry'}elseif($Consolidated){'consolidated'}elseif($Batch){'batch'}elseif($Idle){'idle'}elseif($Unpin){'unpin'}elseif($Relink){'relink'}elseif($Poll){'poll'}elseif($Quick){'quick'}elseif($Fast){'fast'}elseif($Dock){'dock'}elseif($Stable){'stable'}elseif($Compact){'compact'}elseif($Paths){'paths'}elseif($Maint){'maint'}elseif($Recovery){'recovery'}elseif($BinBar){'binbar'}elseif($Clean){'clean'}elseif($Storage){'storage'}elseif($Layout){'layout'}else{'lean'}
-$assembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($(if($Online){"$root\dist\OnlineRelease\jinc-0.2.5-win-x64.exe"}else{"$root\dist\jinc-0.2.0-$flavour-win-x64.exe"})))
+$assembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($(if($Online){"$root\dist\OnlineRelease\jinc-0.2.6-win-x64.exe"}else{"$root\dist\jinc-0.2.0-$flavour-win-x64.exe"})))
 $entry=$assembly.EntryPoint.DeclaringType
 $extract=$entry.GetMethod('ExtractPayload',[Reflection.BindingFlags]'Static,NonPublic')
 $progress=[Action[int]]{param($n) $script:last=$n}
 $extract.Invoke($null,@([string]$dir,$progress))
 if($script:last -ne 20){throw 'Extraction incomplete'}
 $setup=$assembly.GetManifestResourceStream('setup.exe')
-if((Get-FileHash -InputStream $setup).Hash -ne (Get-FileHash "native/build/unified-0.2.5-Jinc020-$flavour/fresh-setup.exe").Hash){throw 'Incorrect setup stub'}
+if((Get-FileHash -InputStream $setup).Hash -ne (Get-FileHash "native/build/unified-0.2.6-Jinc020-$flavour/fresh-setup.exe").Hash){throw 'Incorrect setup stub'}
 $setup.Dispose()
-$list="$root\native\build\unified-0.2.5-Jinc020-$flavour\payload.iss"
+$list="$root\native\build\unified-0.2.6-Jinc020-$flavour\payload.iss"
 @"
 [Setup]
 AppName=Jinc payload test

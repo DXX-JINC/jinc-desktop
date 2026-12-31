@@ -711,6 +711,16 @@ try {
         } finally { $quit.Dispose() }
         $coreStopped = $true
     }
+    # Let each per-component agent reap its own job before the legacy process sweep.
+    foreach ($entry in @(Get-InstallProcesses)) {
+        $signal=$null
+        try {
+            if([Threading.EventWaitHandle]::TryOpenExisting(('Local\Jinc.Host.Stop.'+$entry.Process.Id),[ref]$signal)){
+                [void]$signal.Set()
+                if(!$entry.Process.WaitForExit(12000)){throw '本地组件停止超时，终止更新。'}
+            }
+        } finally {if($signal){$signal.Dispose()}; $entry.Process.Dispose()}
+    }
     Stop-InstallProcesses -WaitMilliseconds 5000
     $remaining=@(Get-InstallProcesses)
     if ($remaining.Count) {

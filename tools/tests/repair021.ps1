@@ -106,7 +106,7 @@ foreach($source in @((Resolve-Path $env:JINC_PREVIOUS_PAYLOAD).Path)){
  Set-Content -LiteralPath "$test\personal.user" -Value 'untouched'
  if ($Recovery) {
     $flavour=if($Online){'online'}elseif($Combined){'combined'}elseif($Focus){'focus'}elseif($Retry){'retry'}elseif($Consolidated){'consolidated'}elseif($Batch){'batch'}elseif($Idle){'idle'}elseif($Unpin){'unpin'}elseif($Relink){'relink'}elseif($Poll){'poll'}elseif($Quick){'quick'}elseif($Fast){'fast'}elseif($Dock){'dock'}elseif($Stable){'stable'}elseif($Compact){'compact'}elseif($Paths){'paths'}elseif($Maint){'maint'}else{'recovery'}
-    $assembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($(if($Online){"$project\dist\OnlineRelease\jinc-0.2.5-win-x64.exe"}else{"$project\dist\jinc-0.2.0-$flavour-win-x64.exe"})))
+    $assembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($(if($Online){"$project\dist\OnlineRelease\jinc-0.2.6-win-x64.exe"}else{"$project\dist\jinc-0.2.0-$flavour-win-x64.exe"})))
     $repair=$assembly.EntryPoint.DeclaringType.GetMethod('Repair',[Reflection.BindingFlags]'Static,NonPublic')
     $before=(Get-FileHash "$test\package-manifest.json").Hash
     foreach ($stopAt in 'Send-JincProgress 78','Send-JincProgress 90') {

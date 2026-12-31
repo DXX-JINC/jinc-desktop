@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(jinc_native VERSION 0.2.5 LANGUAGES CXX RC)
+project(jinc_native VERSION 0.2.6 LANGUAGES CXX RC)
 option(JINC_AIRFLASH_TEST "Enable experimental AirFlash card" OFF)
 if(JINC_AIRFLASH_TEST)
   add_compile_definitions(JINC_AIRFLASH_TEST)
