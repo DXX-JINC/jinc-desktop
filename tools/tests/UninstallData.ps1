@@ -60,6 +60,13 @@ Must-Reject {Remove-DataPlan $plan}
 Put-TestFile "$root\Plugins\Battery\Jinc.Battery.exe"
 Put-TestFile "$root\Plugins\Community\state-v1.json"
 Put-TestFile "$root\Plugins\Community\menu.txt"
+Put-TestFile "$root\Plugins\BinaryV1\.jinc-binary-v1" '1'
+Put-TestFile "$root\Plugins\BinaryV1\Records\demo.agent.json"
+Put-TestFile "$root\Plugins\BinaryV1\Data\demo.agent\.jinc-binary-v1" '1'
+Put-TestFile "$root\Plugins\BinaryV1\Data\demo.agent\main\prefs\x.txt"
+Put-TestFile "$root\Plugins\BinaryV1\Logs\demo.agent\host.log"
+Put-TestFile "$root\Plugins\BinaryV1\Locks\demo.agent.lock"
+Put-TestFile "$root\Plugins\BinaryV1\Packages\demo.agent\$('a'*64).jincbin"
 Remove-DataPlan (Get-DataPlan $root $app $false)
 if([IO.Directory]::Exists($root)){throw 'residual data'}
 foreach($dir in "$test\outside",$app,"$test\自定义 目录",$test){[IO.Directory]::Delete($dir,$false)}

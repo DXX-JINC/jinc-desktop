@@ -154,6 +154,8 @@ void OpenSettingsImpl(const wchar_t* page, bool showErrorUi)
         up.resize(pos);
     }
     std::wstring args = FormatSettingsLaunchArgs(page, DataDirectoryArgs());
+    if (page && std::wstring_view(page) == L"binary-restore")
+        args = L"--binary-restore " + std::to_wstring(GetCurrentProcessId());
     if (page && std::wstring_view(page) == L"account-book")
         args = L"--account-book " + FormatSettingsLaunchArgs(nullptr, DataDirectoryArgs());
     for (const std::wstring& exe : candidates) {

@@ -122,6 +122,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
         Log(L"core: remote-control mode on: jinc shows in every capture, the glass shows the wallpaper");
 
     InitializeSubsystems(instance, settings);
+    // Restore local components only after the desktop has initialized.
+    const auto records = StorageDirectory(L"Plugins", L"PluginCenter") + L"\\BinaryV1\\Records";
+    if (GetFileAttributesW(records.c_str()) != INVALID_FILE_ATTRIBUTES)
+        OpenSettingsQuiet(L"binary-restore");
     AddTrayIcon();
     UpdateStatus();
     g_app.brightnessNotify = RegisterPowerSettingNotification(g_app.host, &kBrightnessSetting, DEVICE_NOTIFY_WINDOW_HANDLE);

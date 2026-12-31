@@ -1,16 +1,17 @@
-# jinc 桌面 0.2.5
+# jinc 桌面 0.2.6
 
 Windows x64 桌面工具，包含 Dock、菜单栏、控制中心、台前调度、文件堆栈和桌面小组件。由 [JINC](https://github.com/DXX-JINC) 维护。此项目基于拾壹0x7f 的 [Vitro Desktop](https://github.com/shiyi-0x7f/vitro-desktop/commit/323300a5cb17310794d2c67fb9a09a7b8f1f19ce) 独立开发。
 
-**[下载 Windows x64 安装包](https://github.com/DXX-JINC/jinc-desktop/releases/download/v0.2.5/jinc-0.2.5-win-x64.exe)** · [更新记录](CHANGELOG.md) · [插件市场](https://github.com/DXX-JINC/jinc-plugins/) · [反馈问题](https://github.com/DXX-JINC/jinc-desktop/issues)
+**[下载 Windows x64 安装包](https://github.com/DXX-JINC/jinc-desktop/releases/download/v0.2.6/jinc-0.2.6-win-x64.exe)** · [更新记录](CHANGELOG.md) · [插件市场](https://github.com/DXX-JINC/jinc-plugins/) · [反馈问题](https://github.com/DXX-JINC/jinc-desktop/issues)
 
-## 0.2.5 有什么变化
+## 0.2.6 有什么变化
 
-- 桌面已内置 0.2.5 插件面板，安装桌面即可使用，无需再下载面板。
-- 支持本地安装社区文字卡片。你可以分别授权它在系统菜单、Dock 右键菜单、控制中心、桌面便笺或插件设置页显示。
-- 修复升级后 Windows 通知已注册却提示失败的问题。任务栏右键菜单中的“外观设置”已改为“jinc桌面设置”。
+- 在设置 → 插件 → 本地二进制插件中手动安装 .jincbin 设置页扩展和常驻组件。原有社区文字卡片仍从原入口导入，保留按显示位置授权的方式。
+- 增加作者公钥指纹与信任级别提示。作者签名只能验证来源和完整性。未签名二进制包仅允许在开发者模式下手动安装，每次安装或更新都要确认。此模式默认关闭。
+- 常驻组件可在运行中更新和卸载。宿主负责停止进程树，更新自检失败时恢复旧版本及启用状态。
+- 修复更换安装目录后 Windows 通知身份冲突。遇到 0x80073D0B 时最多重试一次，失败保留日志，不阻塞主程序安装。
 
-首次使用请下载上面的 EXE。使用旧版可覆盖升级，已安装同版本测试包的用户请手动运行正式安装包。开发者可在 [0.2.5 发布页](https://github.com/DXX-JINC/jinc-desktop/releases/tag/v0.2.5) 下载 `jinc-0.2.5-source.zip`，其中包含卡片 SDK、示例和打包助手源码。
+首次使用请下载上面的 EXE。使用旧版可覆盖升级，开发者可在 [0.2.6 发布页](https://github.com/DXX-JINC/jinc-desktop/releases/tag/v0.2.6) 下载 `jinc-0.2.6-source.zip`，其中包含卡片 SDK、示例和打包助手源码。
 
 ## 首次运行
 
@@ -20,7 +21,7 @@ Windows x64 桌面工具，包含 Dock、菜单栏、控制中心、台前调度
 
 安装程序会尝试配置实时通知。Windows 提示授权时，仅在信任安装包来源的情况下允许。注册通知身份包时临时信任本机证书，完成后移除临时信任。通知访问由 Windows 单独控制。
 
-在 [Releases](https://github.com/DXX-JINC/jinc-desktop/releases) 中查找正式版的 `jinc-0.2.5-win-x64.exe`。自行编译请参考[构建说明](BUILD.md)。安装包支持新装和覆盖升级。升级前备份个人数据，确认原数据盘可以访问，手动回装旧版本时注意配置兼容性。
+在 [Releases](https://github.com/DXX-JINC/jinc-desktop/releases) 中查找正式版的 `jinc-0.2.6-win-x64.exe`。自行编译请参考[构建说明](BUILD.md)。安装包支持新装和覆盖升级。升级前备份个人数据，确认原数据盘可以访问，手动回装旧版本时注意配置兼容性。
 
 全新安装优先使用 `D:\jinc桌面`。选择其他安装根目录时，程序位于其下的 Program，个人数据默认位于同级的 JincData，也可以单独选择数据位置。D 盘不符合要求时，会尝试其他非系统固定盘，再回退到本地应用数据目录下的 Programs。请使用可写的 NTFS 或 ReFS 目录。已有安装沿用原程序位置，保留原数据位置时无需手动复制。请勿删除包含个人数据的整个安装根目录。
 
@@ -44,7 +45,7 @@ Windows x64 桌面工具，包含 Dock、菜单栏、控制中心、台前调度
 
 ## 插件与音乐
 
-桌面、[插件面板](https://github.com/DXX-JINC/jinc-plugin-panel)和[插件市场](https://github.com/DXX-JINC/jinc-plugins)分别维护。本版内置面板 0.2.5。插件建议可在[许愿墙](https://github.com/DXX-JINC/jinc-plugins/issues)提出。AirFlash 仍在实验阶段，本安装包未集成 AirPlay 投送。
+桌面、[插件面板](https://github.com/DXX-JINC/jinc-plugin-panel)和[插件市场](https://github.com/DXX-JINC/jinc-plugins)分别维护。本版内置面板 0.2.6。插件建议可在[许愿墙](https://github.com/DXX-JINC/jinc-plugins/issues)提出。AirFlash 仍在实验阶段，本安装包未集成 AirPlay 投送。
 
 “正在播放”支持 1×1、2×1、2×2。播放器需提供 Windows 媒体会话。可将有权使用的 UTF-8 歌词文件放入个人资料目录的 Lyrics 文件夹，按“歌手 - 歌名.lrc”命名。
 
@@ -72,3 +73,7 @@ Windows x64 桌面工具，包含 Dock、菜单栏、控制中心、台前调度
 在 Windows「已安装的应用」中卸载 jinc桌面。默认保留数据。选择删除时请检查窗口中的实际路径和文件列表，再确认永久删除。目录中与 jinc 文件同名的个人文件也可能被列出，如有疑问请选择保留并先备份。静默卸载保留数据。旧卸载器无法识别交互状态时也会保留数据。
 
 清理只针对当前数据位置，按已知相对路径筛选，检查目录标记、链接和文件变化。未识别文件、旧位置的副本、用户桌面上的实际文件及外部目录均不作为清理目标。清理遇到异常可能留下部分文件，勿直接删除整个上级目录。
+
+
+## 本地二进制插件
+[本地二进制扩展与信任规则](BINARY-API.md)。示例和开发工具命令适用于完整源码工作区。官方市场仍仅接受 JINC 签名。

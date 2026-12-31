@@ -231,6 +231,19 @@ function Get-DataPlan([string]$Root,[string]$Program,[bool]$Legacy) {
     $rules["$plugin\Cache"]='catalog-v1\.json'
     $rules["$plugin\Data"]=''
     $rules["$plugin\Data\WishWall"]='drafts\.json|board\.json'
+    # Only claim marked, host-managed binary roots. Preserve unrelated files and links.
+    $binary="$plugin\BinaryV1"
+    $markerPath="$Root\$binary\.jinc-binary-v1"
+    $binaryId='[a-z][a-z0-9-]{1,30}\.[a-z][a-z0-9-]{1,30}'
+    if ([IO.File]::Exists($markerPath)) {
+        Assert-PlainPath $markerPath
+        if ([IO.FileInfo]::new($markerPath).Length -eq 1 -and [IO.File]::ReadAllText($markerPath) -ceq '1'){
+            $rules[$binary]='\.jinc-binary-v1|developer\.enabled'
+            $rules["$binary\Records"]="$binaryId\.json(\.pending)?"
+            $rules["$binary\Locks"]="($binaryId|mode)\.lock"
+            foreach($child in 'Packages','Logs','Run','Data'){$rules["$binary\$child"]=''}
+        }
+    }
     $files=@{}
     $dirs=@()
     $todo=[Collections.Generic.Queue[string]]::new()
@@ -245,7 +258,21 @@ function Get-DataPlan([string]$Root,[string]$Program,[bool]$Legacy) {
             if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){continue}
             if($item.PSIsContainer){
                 $sub="$key\$($item.Name)"
-                if($key -eq 'Backups' -and $item.Name -match '^Profile-[0-9a-f]{16}$'){
+                if($key -eq "$binary\Packages" -and $item.Name -cmatch "^$binaryId$"){
+                    $rules[$sub]='[0-9a-f]{64}\.jincbin'
+                }elseif($key -eq "$binary\Logs" -and $item.Name -cmatch "^$binaryId$"){
+                    $rules[$sub]='host\.log'
+                }elseif($key -in @("$binary\Data","$binary\Run") -and $item.Name -cmatch "^$binaryId$"){
+                    $flag=Join-Path $item.FullName '.jinc-binary-v1'
+                    if(![IO.File]::Exists($flag)){continue}
+                    Assert-PlainPath $flag
+                    if([IO.FileInfo]::new($flag).Length -ne 1 -or [IO.File]::ReadAllText($flag) -cne '1'){continue}
+                    $rules[$sub]=if($key -eq "$binary\Run"){'.+'}else{'\.jinc-binary-v1'}
+                }elseif($key.StartsWith("$binary\Data\",[StringComparison]::OrdinalIgnoreCase)){
+                    # User explicitly confirms the per-file preview before purge.
+                    if($rules[$key] -ne '.+' -and $item.Name -cnotmatch '^[a-z][a-z0-9-]{0,30}$'){continue}
+                    $rules[$sub]='.+'
+                }elseif($key -eq 'Backups'  -and $item.Name -match '^Profile-[0-9a-f]{16}$'){
                     $rules[$sub]='(settings|widgets|fences|launchpad|start)\.json'
                 }elseif($key -eq $plugin -and $item.Name -match '^Battery([0-9a-f]{32}\.old)?$' -and [IO.File]::Exists("$dir\$($item.Name)\Jinc.Battery.exe")){
                     $rules[$sub]='LICENSE|README\.md|TRADEMARK\.md|Jinc\.Battery-source\.zip|Jinc\.Battery\.exe(\.sig)?'
@@ -471,6 +498,16 @@ try {
     })
     foreach ($process in $settings) {
         try {
+        $eventName='Local\Jinc.Host.Stop.'+$process.Id
+        $signal=$null
+        try {
+            if([Threading.EventWaitHandle]::TryOpenExisting($eventName,[ref]$signal)){
+                [void]$signal.Set()
+                if(!$process.WaitForExit(12000)){throw '本地插件宿主尚未退出，操作已停止。'}
+                continue
+            }
+        } finally {if($signal){$signal.Dispose()}}
+
             if ($Confirmed) {
                 [JincUninstallNative]::PostCloseForUninstall($process.Id)
                 if (!$process.WaitForExit(1000)) {

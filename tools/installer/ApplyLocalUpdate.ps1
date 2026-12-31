@@ -121,6 +121,15 @@ try {
     if($CheckOnly){Write-Output "OK $($old.FileVersion) -> $($new.FileVersion), $($manifest.files.Count) files";return}
     Send-JincProgress 35
     foreach($p in @(Get-Process -Name 'Vitro.Settings','Jinc.Settings' -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $settings})){
+        $eventName='Local\Jinc.Host.Stop.'+$p.Id
+        $signal=$null
+        try {
+            if([Threading.EventWaitHandle]::TryOpenExisting($eventName,[ref]$signal)){
+                [void]$signal.Set()
+                if(!$p.WaitForExit(12000)){throw '本地插件宿主尚未退出，操作已停止。'}
+                continue
+            }
+        } finally {if($signal){$signal.Dispose()}}
         if(!$p.HasExited){[void]$p.CloseMainWindow()}
         if(!$p.WaitForExit(60000)){throw '设置中心尚未关闭，请保存未完成的更改后重试。'}
     }
@@ -142,11 +151,11 @@ try {
                 if([IO.File]::GetAttributes($item) -band [IO.FileAttributes]::ReparsePoint){throw 'Linked notification helper'}
             }
             $previous=(Get-FileHash -LiteralPath $dest).Hash
-            if($previous -in @('5D563F1E01BA59D9A22A1E3CC2BAD7B7F034D654D3CAEC1D36FD51243B4CBA6A','55195A1002349E8AA8F36AA7287A7F545A36F0723A3AF62224164815CDDFBA8B','EFEE864AB6D6C7B6952FED31ABCEE3C5A1888E69997E097EAD8E241606AE7B24','D8367A772A94DD0C02A05A31F7F7BA82EC72B3106878935204D03EFB53B34E0A')){
+            if($previous -in @('99316E3CB782A4920BC3AC1731F780EDDAEFAA0567007F54091A4813B36C6CF5','5D563F1E01BA59D9A22A1E3CC2BAD7B7F034D654D3CAEC1D36FD51243B4CBA6A','55195A1002349E8AA8F36AA7287A7F545A36F0723A3AF62224164815CDDFBA8B','EFEE864AB6D6C7B6952FED31ABCEE3C5A1888E69997E097EAD8E241606AE7B24','D8367A772A94DD0C02A05A31F7F7BA82EC72B3106878935204D03EFB53B34E0A')){
                 $temp=$dest+'.'+[guid]::NewGuid().ToString('N')
                 [IO.File]::Copy($source,$temp,$false)
                 try {
-                    if((Get-FileHash -LiteralPath $temp).Hash -ne '99316E3CB782A4920BC3AC1731F780EDDAEFAA0567007F54091A4813B36C6CF5' -or (Get-FileHash -LiteralPath $dest).Hash -ne $previous){throw 'Notification helper changed'}
+                    if((Get-FileHash -LiteralPath $temp).Hash -ne 'C599AD0F21EECC717BC8CD9EF5727E747F29A174C9BD9E55D28A0331F3354C38' -or (Get-FileHash -LiteralPath $dest).Hash -ne $previous){throw 'Notification helper changed'}
                     [IO.File]::Replace($temp,$dest,($temp+'.old'))
                     [IO.File]::Delete($temp+'.old')
                 } finally {if([IO.File]::Exists($temp)){[IO.File]::Delete($temp)}}

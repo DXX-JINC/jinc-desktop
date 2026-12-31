@@ -39,11 +39,75 @@ function Get-IdentityFileHash([string]$Path) {
     }
 }
 function Get-JincIdentity {
-    $existing = Get-AppxPackage -Name $name
-    if ($existing -and ($existing.Publisher -ne $publisher -or $existing.Name -ne $name)) {
-        throw 'A different publisher owns this package'
+    $items = @(Get-AppxPackage -Name $name -ErrorAction Stop)
+    if (!$items.Count) { return }
+    if ($items.Count -ne 1 -or $items[0].Publisher -ne $publisher -or
+        $items[0].Name -ne 'Jinc.Desktop.Notifications' -or
+        $items[0].PackageFullName -notmatch '^Jinc\.Desktop\.Notifications_[a-z0-9._-]+$') {
+        throw 'Unexpected notification package identity or publisher'
     }
-    return $existing
+    return $items[0]
+}
+function Get-JincExternalPath($identity) {
+    if (!('JincNotificationPaths' -as [type])) {
+        Add-Type -TypeDefinition @"
+using System.Runtime.InteropServices;
+public static class JincNotificationPaths {
+    [DllImport("kernelbase.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+    public static extern int GetPackagePathByFullName2(string fullName, int kind, ref uint length, System.Text.StringBuilder path);
+}
+"@
+    }
+    # PackagePathType_EffectiveExternal. InstallLocation is the MSIX location.
+    $length = [uint32]32768
+    $path = New-Object Text.StringBuilder 32768
+    $result = [JincNotificationPaths]::GetPackagePathByFullName2($identity.PackageFullName,5,[ref]$length,$path)
+    if ($result -ne 0) { throw "Cannot query notification external location ($result)" }
+    return $path.ToString()
+}
+function Remove-JincRegistration($identity) {
+    $now = Get-JincIdentity
+    if (!$now) { return }
+    if ($now.PackageFullName -ne $identity.PackageFullName) { throw 'Notification identity changed during registration' }
+    Remove-AppxPackage -Package $now.PackageFullName -ErrorAction Stop
+    if (Get-JincIdentity) { throw 'Old notification identity still registered' }
+}
+function Register-JincIdentity([string]$expected) {
+    $target = [IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
+    $old = Get-JincIdentity
+    if ($old) {
+        $previousPath = $null
+        try { $previousPath = Get-JincExternalPath $old }
+        catch { [Console]::Error.WriteLine($_.Exception.Message) }
+        if ($previousPath -and [IO.Path]::GetFullPath($previousPath).TrimEnd('\') -ne $target) {
+            $script:step='移除当前用户旧目录的通知身份'
+            Remove-JincRegistration $old
+        }
+    }
+    for ($attempt=0; $attempt -lt 2; $attempt++) {
+        $script:step="注册当前用户的通知身份包（第 $($attempt+1) 次）"
+        try {
+            Add-AppxPackage -Path $msix -ExternalLocation $InstallDir -ErrorAction Stop
+            break
+        } catch {
+            $conflict = "$($_.Exception) $($_.FullyQualifiedErrorId) $($_.ErrorDetails)" -match '\b0x80073D0B\b'
+            for ($ex=$_.Exception; $ex; $ex=$ex.InnerException) {
+                if ($ex.HResult -eq 0x80073D0B) { $conflict=$true }
+            }
+            if ($attempt -ne 0 -or !$conflict) { throw }
+            [Console]::Error.WriteLine('0x80073D0B. Retrying notification registration once.')
+            $script:step='核对当前用户冲突的通知身份'
+            $current = Get-JincIdentity
+            if ($current) { Remove-JincRegistration $current }
+        }
+    }
+    $script:step='确认通知注册状态、版本和外部位置'
+    $registered = Get-JincIdentity
+    if (!$registered -or [string]$registered.Status -ne 'Ok' -or
+        ([version]$registered.Version).ToString(3) -ne $expected -or
+        [IO.Path]::GetFullPath((Get-JincExternalPath $registered)).TrimEnd('\') -ne $target) {
+        throw "Notification identity mismatch: expected $expected at $target, found $($registered.Version) ($($registered.Status))"
+    }
 }
 $step='读取当前用户的通知注册信息'
 trap {
@@ -85,16 +149,8 @@ try {
     }
     $step='验证系统信任状态'
     if ((Get-AuthenticodeSignature -LiteralPath $msix).Status -ne 'Valid') { throw 'Untrusted notification identity' }
-    # Let Windows validate and register the signed identity for this user.
-    # Never remove a working registration merely because the new attempt failed.
-    $step='注册当前用户的通知身份包'
-    Add-AppxPackage -Path $msix -ExternalLocation $InstallDir -ErrorAction Stop
-    $step='确认通知注册状态'
-    $registered=Get-JincIdentity
     $expected=([version](Get-Item -LiteralPath "$InstallDir\Jinc.exe").VersionInfo.FileVersion).ToString(3)
-    if (!$registered -or [string]$registered.Status -ne 'Ok' -or ([version]$registered.Version).ToString(3) -ne $expected) {
-        throw "Notification identity mismatch: expected $expected, found $($registered.Version) ($($registered.Status))"
-    }
+    Register-JincIdentity $expected
 } finally {
     if ($helper) {
         New-Item -ItemType File -Path $signal | Out-Null
